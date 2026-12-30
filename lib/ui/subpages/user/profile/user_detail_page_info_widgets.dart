@@ -29,7 +29,7 @@ extension _UserDetailPageInfoWidgets on _UserDetailPageState {
   Widget _buildNameHeader(BuildContext context) {
     final textStyle = Theme.of(
       context,
-    ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold);
+    ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, fontSize: 20);
     return SelectableText.rich(
       TextSpan(
         style: textStyle,
@@ -226,6 +226,26 @@ extension _UserDetailPageInfoWidgets on _UserDetailPageState {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final List<Widget> items = [];
+
+    final former =
+        ref
+            .watch(
+              formerScreenNamesProvider((
+                ownerId: widget.ownerId,
+                userId: widget.user.restId,
+              )),
+            )
+            .value ??
+        const <String>[];
+    if (former.isNotEmpty) {
+      items.add(
+        _buildIconText(
+          context,
+          Icons.history,
+          '${l10n.former_usernames}: ${former.map((n) => '@$n').join('  ')}',
+        ),
+      );
+    }
 
     if (widget.user.professionalCategory != null &&
         widget.user.professionalCategory!.isNotEmpty) {

@@ -133,7 +133,9 @@ extension _UserDetailPageHeaderWidgets on _UserDetailPageState {
 
   Widget _buildButtonsRow(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final buttonHeight = 32.0;
+    final buttonHeight = 36.0;
+    final outline = Theme.of(context).colorScheme.outline;
+    final onSurface = Theme.of(context).colorScheme.onSurface;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -142,7 +144,7 @@ extension _UserDetailPageHeaderWidgets on _UserDetailPageState {
           SizedBox(
             width: buttonHeight,
             height: buttonHeight,
-            child: FilledButton(
+            child: OutlinedButton(
               onPressed: () {
                 Navigator.push(
                   context,
@@ -154,13 +156,11 @@ extension _UserDetailPageHeaderWidgets on _UserDetailPageState {
                   ),
                 );
               },
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                foregroundColor: Theme.of(context).colorScheme.primary,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: onSurface,
+                side: BorderSide(color: outline.withAlpha(120)),
                 padding: EdgeInsets.zero,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                shape: const CircleBorder(),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
@@ -170,20 +170,19 @@ extension _UserDetailPageHeaderWidgets on _UserDetailPageState {
         const SizedBox(width: 8),
         SizedBox(
           height: buttonHeight,
-          child: FilledButton.tonalIcon(
+          child: OutlinedButton.icon(
             onPressed: () =>
                 _openExternalProfile(context, l10n, restId: widget.user.restId),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-              foregroundColor: Theme.of(context).colorScheme.primary,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: onSurface,
+              side: BorderSide(color: outline.withAlpha(120)),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              shape: const StadiumBorder(),
               minimumSize: Size(0, buttonHeight),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: const TextStyle(fontWeight: FontWeight.w700),
             ),
-            icon: const Icon(Icons.open_in_new, size: 20),
+            icon: const Icon(Icons.open_in_new, size: 18),
             label: Text(l10n.visit),
           ),
         ),

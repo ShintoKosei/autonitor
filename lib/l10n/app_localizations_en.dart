@@ -94,6 +94,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get normal_unfollowed => 'Unfollowed You';
 
   @override
+  String get followed_back => 'You Followed Back';
+
+  @override
+  String get professional_category => 'Professional';
+
+  @override
+  String get birthdate => 'Birthday';
+
+  @override
+  String get all_profile_changes => 'All profile changes';
+
+  @override
+  String total_changes(int count) {
+    return '$count changes';
+  }
+
+  @override
+  String get former_usernames => 'Former usernames';
+
+  @override
   String get self_unfollowed => 'You Unfollowed';
 
   @override

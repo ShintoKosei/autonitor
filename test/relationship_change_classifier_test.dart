@@ -32,7 +32,7 @@ void main() {
     );
   });
 
-  test('classifies following a current follower as be_followed_back', () {
+  test('classifies following a current follower as followed_back', () {
     expect(
       classify(
         wasFollower: true,
@@ -40,7 +40,7 @@ void main() {
         isNowFollower: true,
         isNowFollowing: true,
       ),
-      'be_followed_back',
+      'followed_back',
     );
   });
 

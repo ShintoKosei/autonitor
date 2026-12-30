@@ -190,3 +190,8 @@ final searchResultsProvider = AsyncNotifierProvider.family
     .autoDispose<SearchResultsNotifier, List<TwitterUser>, SearchParam>(
       () => SearchResultsNotifier(),
     );
+
+/// 用户曾用名（改名记录），详情页展示用。
+final formerScreenNamesProvider = FutureProvider.autoDispose.family<List<String>, ({String ownerId, String userId})>((ref, key) {
+  return ref.read(searchRepositoryProvider).getFormerScreenNames(key.ownerId, key.userId);
+});

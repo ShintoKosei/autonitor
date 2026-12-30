@@ -62,12 +62,10 @@ String? classifyKeptRelationshipChange({
     return 'recovered';
   }
 
-  final becameMutual =
-      isNowFollower &&
-      isNowFollowing &&
-      ((wasFollower && !wasFollowing) || (!wasFollower && wasFollowing));
-  if (becameMutual) {
-    return 'be_followed_back';
+  // 被回关：我关注了对方，对方随后回关；我回关：对方先关注我，我随后回关。
+  if (isNowFollower && isNowFollowing) {
+    if (!wasFollower && wasFollowing) return 'be_followed_back';
+    if (wasFollower && !wasFollowing) return 'followed_back';
   }
 
   final relationshipChanged =
@@ -798,6 +796,7 @@ class RelationshipAnalyzer {
           ),
         );
         if (changeType != 'be_followed_back' &&
+            changeType != 'followed_back' &&
             changeType != 'new_followers_following') {
           keptStatusUpdates[keptId] = changeType;
         }

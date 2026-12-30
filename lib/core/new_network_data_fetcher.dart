@@ -74,95 +74,108 @@ class NewNetworkDataFetcher {
     final Set<String> newFollowingIds = {};
     final String currentRunId = generateRunId();
 
-    // Fetch Followers (V1)
-    _log("Fetching new followers list from API (V1)...");
-    String? nextFollowerCursor;
-    var followerPage = 0;
-    do {
-      // [Check] 每次分页前检查暂停
-      await _checkPauseCallback();
+    // 粉丝与关注是两个独立的接口，限流互不影响：并行抓取，最后按“关注覆盖粉丝”合并。
+    final Map<String, TwitterUser> followerUsers = {};
+    final Map<String, TwitterUser> followingUsers = {};
 
-      final followerResult = await _apiServiceV1.getFollowers(
-        _ownerId,
-        _ownerCookie,
-        cursor: nextFollowerCursor,
-        apiRequestMode: _apiRequestMode,
-        cffiUrl: _cffiUrl,
-        cffiApiKey: _cffiApiKey,
-      );
-      for (var userJson in followerResult.users) {
-        final userId =
-            userJson['id_str'] as String? ?? userJson['id']?.toString();
-        if (userId != null) {
-          newFollowerIds.add(userId);
-          newUsers[userId] = TwitterUser.fromV1(userJson, currentRunId);
+    Future<void> fetchFollowers() async {
+      // Fetch Followers (V1)
+      _log("Fetching new followers list from API (V1)...");
+      String? nextFollowerCursor;
+      var followerPage = 0;
+      do {
+        // [Check] 每次分页前检查暂停
+        await _checkPauseCallback();
+
+        final followerResult = await _apiServiceV1.getFollowers(
+          _ownerId,
+          _ownerCookie,
+          cursor: nextFollowerCursor,
+          apiRequestMode: _apiRequestMode,
+          cffiUrl: _cffiUrl,
+          cffiApiKey: _cffiApiKey,
+        );
+        for (var userJson in followerResult.users) {
+          final userId =
+              userJson['id_str'] as String? ?? userJson['id']?.toString();
+          if (userId != null) {
+            newFollowerIds.add(userId);
+            followerUsers[userId] = TwitterUser.fromV1(userJson, currentRunId);
+          }
         }
-      }
-      nextFollowerCursor = followerResult.nextCursor;
-      followerPage++;
-      _onProgress?.call(
-        SyncProgress(
-          stage: SyncStage.fetchingNetwork,
-          step: SyncStep.fetchingFollowers,
-          completedItems: newFollowerIds.length,
-          totalItems: followersTotal,
-          currentBatch: followerPage,
-        ),
-      );
+        nextFollowerCursor = followerResult.nextCursor;
+        followerPage++;
+        _onProgress?.call(
+          SyncProgress(
+            stage: SyncStage.fetchingNetwork,
+            step: SyncStep.fetchingFollowers,
+            completedItems: newFollowerIds.length,
+            totalItems: followersTotal,
+            currentBatch: followerPage,
+          ),
+        );
+        _log(
+          "Fetched ${followerResult.users.length} followers, next cursor: $nextFollowerCursor",
+        );
+      } while (nextFollowerCursor != null &&
+          nextFollowerCursor != '0' &&
+          nextFollowerCursor.isNotEmpty);
       _log(
-        "Fetched ${followerResult.users.length} followers, next cursor: $nextFollowerCursor",
+        "Finished fetching followers. Total unique users so far: ${followerUsers.length}",
       );
-    } while (nextFollowerCursor != null &&
-        nextFollowerCursor != '0' &&
-        nextFollowerCursor.isNotEmpty);
-    _log(
-      "Finished fetching followers. Total unique users so far: ${newUsers.length}",
-    );
+    }
 
-    // Fetch Following (GQL)
-    _log("Fetching new following list from API (V1)...");
-    String? nextFollowingCursor;
-    var followingPage = 0;
-    do {
-      // [Check] 每次分页前检查暂停
-      await _checkPauseCallback();
+    Future<void> fetchFollowing() async {
+      // Fetch Following (GQL)
+      _log("Fetching new following list from API (V1)...");
+      String? nextFollowingCursor;
+      var followingPage = 0;
+      do {
+        // [Check] 每次分页前检查暂停
+        await _checkPauseCallback();
 
-      final followingResult = await _apiServiceV1.getFollowing(
-        _ownerId,
-        _ownerCookie,
-        cursor: nextFollowingCursor,
-        apiRequestMode: _apiRequestMode,
-        cffiUrl: _cffiUrl,
-        cffiApiKey: _cffiApiKey,
-      );
-      for (var userJson in followingResult.users) {
-        final userId =
-            userJson['id_str'] as String? ?? userJson['id']?.toString();
-        if (userId != null) {
-          newFollowingIds.add(userId);
-          newUsers[userId] = TwitterUser.fromV1(userJson, currentRunId);
+        final followingResult = await _apiServiceV1.getFollowing(
+          _ownerId,
+          _ownerCookie,
+          cursor: nextFollowingCursor,
+          apiRequestMode: _apiRequestMode,
+          cffiUrl: _cffiUrl,
+          cffiApiKey: _cffiApiKey,
+        );
+        for (var userJson in followingResult.users) {
+          final userId =
+              userJson['id_str'] as String? ?? userJson['id']?.toString();
+          if (userId != null) {
+            newFollowingIds.add(userId);
+            followingUsers[userId] = TwitterUser.fromV1(userJson, currentRunId);
+          }
         }
-      }
-      nextFollowingCursor = followingResult.nextCursor;
-      followingPage++;
-      _onProgress?.call(
-        SyncProgress(
-          stage: SyncStage.fetchingNetwork,
-          step: SyncStep.fetchingFollowing,
-          completedItems: newFollowingIds.length,
-          totalItems: followingTotal,
-          currentBatch: followingPage,
-        ),
-      );
+        nextFollowingCursor = followingResult.nextCursor;
+        followingPage++;
+        _onProgress?.call(
+          SyncProgress(
+            stage: SyncStage.fetchingNetwork,
+            step: SyncStep.fetchingFollowing,
+            completedItems: newFollowingIds.length,
+            totalItems: followingTotal,
+            currentBatch: followingPage,
+          ),
+        );
+        _log(
+          "Fetched ${followingResult.users.length} following, next cursor: $nextFollowingCursor",
+        );
+      } while (nextFollowingCursor != null &&
+          nextFollowingCursor != '0' &&
+          nextFollowingCursor.isNotEmpty);
       _log(
-        "Fetched ${followingResult.users.length} following, next cursor: $nextFollowingCursor",
+        "Finished fetching following. Total unique users so far: ${followingUsers.length}",
       );
-    } while (nextFollowingCursor != null &&
-        nextFollowingCursor != '0' &&
-        nextFollowingCursor.isNotEmpty);
-    _log(
-      "Finished fetching following. Total unique users so far: ${newUsers.length}",
-    );
+    }
+
+    await Future.wait([fetchFollowers(), fetchFollowing()]);
+    newUsers
+      ..addAll(followerUsers)
+      ..addAll(followingUsers);
 
     if (!enrichProfiles) {
       return NetworkFetchResult(
@@ -181,7 +194,7 @@ class NewNetworkDataFetcher {
     );
     const int screenNamesChunkSize = 150;
     var profileBatch = 0;
-    for (int i = 0; i < allScreenNames.length; i += screenNamesChunkSize) {
+    Future<void> processBatch(int i) async {
       int end = min(i + screenNamesChunkSize, allScreenNames.length);
       List<String> batchNames = allScreenNames.sublist(i, end);
       _log(
@@ -280,6 +293,20 @@ class NewNetworkDataFetcher {
           currentBatch: profileBatch,
         ),
       );
+    }
+
+    // 每批 150 个、同时发 3 批，资料补全耗时约降为原来的 1/3。
+    const int concurrentBatches = 3;
+    for (
+      int i = 0;
+      i < allScreenNames.length;
+      i += screenNamesChunkSize * concurrentBatches
+    ) {
+      await Future.wait([
+        for (int k = 0; k < concurrentBatches; k++)
+          if (i + k * screenNamesChunkSize < allScreenNames.length)
+            processBatch(i + k * screenNamesChunkSize),
+      ]);
     }
 
     return NetworkFetchResult(

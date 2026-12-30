@@ -374,6 +374,27 @@ extension _HomePageWidgets on _HomePageState {
               ),
               _buildDetailListItem(
                 context,
+                'new_followers_following',
+                Icons.person_add_alt_1_outlined,
+                l10n.new_followers_following,
+                cache.newFollowersCount,
+              ),
+              _buildDetailListItem(
+                context,
+                'be_followed_back',
+                Icons.group_add_outlined,
+                l10n.be_followed_back,
+                cache.refollowedCount,
+              ),
+              _buildDetailListItem(
+                context,
+                'followed_back',
+                Icons.person_add_outlined,
+                l10n.followed_back,
+                cache.followedBackCount,
+              ),
+              _buildDetailListItem(
+                context,
                 'normal_unfollowed',
                 Icons.person_remove_outlined,
                 l10n.normal_unfollowed,
@@ -420,20 +441,6 @@ extension _HomePageWidgets on _HomePageState {
                 Icons.no_accounts_outlined,
                 l10n.deactivated,
                 cache.deactivatedCount,
-              ),
-              _buildDetailListItem(
-                context,
-                'be_followed_back',
-                Icons.group_add_outlined,
-                l10n.be_followed_back,
-                cache.refollowedCount,
-              ),
-              _buildDetailListItem(
-                context,
-                'new_followers_following',
-                Icons.person_add_alt_1_outlined,
-                l10n.new_followers_following,
-                cache.newFollowersCount,
               ),
               _buildDetailListItem(
                 context,

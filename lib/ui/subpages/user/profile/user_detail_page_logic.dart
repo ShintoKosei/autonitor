@@ -112,14 +112,14 @@ extension _UserDetailPageLogic on _UserDetailPageState {
 
     try {
       final repository = ref.read(historyRepositoryProvider);
-      final result = await repository.getLatestRelevantDiff(
+      final changes = await repository.getAllRelevantDiffs(
         widget.ownerId,
         widget.user.restId,
       );
 
       if (!context.mounted) return;
 
-      if (result == null) {
+      if (changes.isEmpty) {
         final colorScheme = Theme.of(context).colorScheme;
 
         ScaffoldMessenger.of(context).showSnackBar(
@@ -135,23 +135,38 @@ extension _UserDetailPageLogic on _UserDetailPageState {
         return;
       }
 
-      final String rawDiff = result['diffJson'];
-      final Map<String, dynamic> uiDiffMap = {};
       final keyMapping = {'avatar_url': 'avatar', 'banner_url': 'banner'};
-
-      try {
-        final parsed = jsonDecode(rawDiff) as Map<String, dynamic>;
-        parsed.forEach((k, v) {
-          final mappedKey = keyMapping[k] ?? k;
-          uiDiffMap[mappedKey] = v;
-        });
-      } catch (_) {}
-
-      final currentUserMap = widget.user.toJson();
-      final cardJson = jsonEncode({'diff': uiDiffMap, 'user': currentUserMap});
-      final timestamp = DateTime.fromMillisecondsSinceEpoch(
-        result['timestampMs'],
-      );
+      final mediaDir = ref.read(appSupportDirProvider).value;
+      final cards = <Widget>[];
+      for (var i = 0; i < changes.length; i++) {
+        final change = changes[i];
+        final uiDiffMap = <String, dynamic>{};
+        try {
+          final parsed = jsonDecode(change['diffJson'] as String) as Map<String, dynamic>;
+          parsed.forEach((k, v) => uiDiffMap[keyMapping[k] ?? k] = v);
+        } catch (_) {}
+        // 头部用该次更改之后的资料快照；本地头像路径只在当前记录里有。
+        Map<String, dynamic> userMap;
+        try {
+          userMap = Map<String, dynamic>.from(
+            jsonDecode(change['fullJson'] as String) as Map,
+          );
+        } catch (_) {
+          userMap = widget.user.toJson();
+        }
+        userMap['avatar_local_path'] ??= widget.user.avatarLocalPath;
+        cards.add(
+          ProfileChangeCard(
+            jsonContent: jsonEncode({'diff': uiDiffMap, 'user': userMap}),
+            timestamp: DateTime.fromMillisecondsSinceEpoch(
+              change['timestampMs'] as int,
+            ),
+            mediaDir: mediaDir,
+            heroTag: 'diff_detail_${widget.user.restId}_$i',
+            avatarLocalPath: widget.user.avatarLocalPath,
+          ),
+        );
+      }
 
       showModalBottomSheet(
         context: context,
@@ -159,29 +174,29 @@ extension _UserDetailPageLogic on _UserDetailPageState {
         showDragHandle: true,
         isScrollControlled: true,
         builder: (ctx) {
+          final l10n = AppLocalizations.of(ctx)!;
           return DraggableScrollableSheet(
             expand: false,
-            initialChildSize: 0.4,
-            minChildSize: 0.2,
-            maxChildSize: 0.8,
+            initialChildSize: 0.7,
+            minChildSize: 0.3,
+            maxChildSize: 0.95,
             builder: (context, scrollController) {
               return ListView(
                 controller: scrollController,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
                   Text(
-                    AppLocalizations.of(context)!.changes_since_last_update,
+                    l10n.all_profile_changes,
                     style: Theme.of(context).textTheme.titleLarge,
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 16),
-                  ProfileChangeCard(
-                    jsonContent: cardJson,
-                    timestamp: timestamp,
-                    mediaDir: ref.read(appSupportDirProvider).value,
-                    heroTag: 'diff_detail_${widget.user.restId}',
-                    avatarLocalPath: widget.user.avatarLocalPath,
+                  Text(
+                    l10n.total_changes(changes.length),
+                    style: Theme.of(context).textTheme.bodySmall,
+                    textAlign: TextAlign.center,
                   ),
+                  const SizedBox(height: 16),
+                  ...cards,
                   const SizedBox(height: 32),
                 ],
               );

@@ -108,6 +108,8 @@ void _historyIsolateEntry(SendPort replyToMain) {
 
         if (action == 'fetch_latest_diff') {
           result = _findLatestRelevantDiff(payload);
+        } else if (action == 'fetch_all_diffs') {
+          result = _findAllRelevantDiffs(payload);
         } else if (action == 'fetch_field_history') {
           result = _extractFieldHistory(payload);
         } else {
@@ -119,7 +121,11 @@ void _historyIsolateEntry(SendPort replyToMain) {
         final action = payload['action'] as String? ?? 'process_history';
         replyToMain.send([
           id,
-          action == 'fetch_latest_diff' ? null : {'total': 0, 'items': []},
+          action == 'fetch_latest_diff'
+              ? null
+              : action == 'fetch_all_diffs'
+              ? <Map<String, dynamic>>[]
+              : {'total': 0, 'items': []},
         ]);
       }
     }
@@ -335,7 +341,26 @@ const Set<String> _textKeys = {
   "link",
   "url",
 };
-final Set<String> _relevantKeys = _textKeys.union({"avatar_url", "banner_url"});
+const Set<String> _boolKeys = {"is_protected", "is_verified"};
+final Set<String> _relevantKeys = _textKeys.union({
+  "avatar_url",
+  "banner_url",
+  "professional_category",
+  "parody_commentary_fan_label",
+  "automated_screen_name",
+  ..._boolKeys,
+});
+
+/// 把拆成三列的生日合成一个可比较的字符串（缺失的部分省略）。
+String? _birthdate(Map<String, dynamic> m) {
+  final y = m['birthdate_year'], mo = m['birthdate_month'], d = m['birthdate_day'];
+  final parts = [
+    if (y != null) y.toString(),
+    if (mo != null) mo.toString().padLeft(2, '0'),
+    if (d != null) d.toString().padLeft(2, '0'),
+  ];
+  return parts.isEmpty ? null : parts.join('-');
+}
 
 bool _hasRelevantDiff(
   Map<String, dynamic> a,
@@ -367,8 +392,9 @@ Map<String, dynamic> _computeForwardDiff(
 ) {
   final diff = <String, dynamic>{};
   for (final key in _relevantKeys) {
-    final oldVal = oldMap[key];
-    final newVal = newMap[key];
+    // 布尔字段里 null 与 false 等价，避免旧快照缺字段造成假更改。
+    final oldVal = _boolKeys.contains(key) && oldMap[key] == false ? null : oldMap[key];
+    final newVal = _boolKeys.contains(key) && newMap[key] == false ? null : newMap[key];
     if ((oldVal == null || oldVal == "") && (newVal == null || newVal == "")) {
       continue;
     }
@@ -376,7 +402,44 @@ Map<String, dynamic> _computeForwardDiff(
       diff[key] = {'old': oldVal, 'new': newVal};
     }
   }
+  final oldBirth = _birthdate(oldMap), newBirth = _birthdate(newMap);
+  if (oldBirth != newBirth) {
+    diff['birthdate'] = {'old': oldBirth, 'new': newBirth};
+  }
   return diff;
+}
+
+/// 依次回放全部反向补丁，列出每一次资料更改（从新到旧），而不是只取最近一次。
+List<Map<String, dynamic>> _findAllRelevantDiffs(Map<String, dynamic> context) {
+  final String latestRawJson = context['latestRawJson'];
+  final List<dynamic> historyEntries = context['historyEntries'];
+  final out = <Map<String, dynamic>>[];
+  Map<String, dynamic> stateCurrent;
+  try {
+    stateCurrent = jsonDecode(latestRawJson) as Map<String, dynamic>;
+  } catch (_) {
+    return out;
+  }
+  for (final raw in historyEntries) {
+    final entry = raw as Map<String, dynamic>;
+    Map<String, dynamic> patch;
+    try {
+      patch = jsonDecode(entry['reverseDiffJson'] as String) as Map<String, dynamic>;
+    } catch (_) {
+      patch = {};
+    }
+    final statePrev = _applyReversePatchInline(stateCurrent, patch) ?? stateCurrent;
+    final diff = _computeForwardDiff(statePrev, stateCurrent);
+    if (diff.isNotEmpty) {
+      out.add({
+        'diffJson': jsonEncode(diff),
+        'fullJson': jsonEncode(stateCurrent),
+        'timestampMs': entry['timestampMs'],
+      });
+    }
+    stateCurrent = statePrev;
+  }
+  return out;
 }
 
 Map<String, dynamic>? _findLatestRelevantDiff(Map<String, dynamic> context) {

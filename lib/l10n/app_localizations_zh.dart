@@ -90,7 +90,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profile_updates => '个人资料更新';
 
   @override
-  String get normal_unfollowed => '对方取关';
+  String get normal_unfollowed => '被取关';
+
+  @override
+  String get followed_back => '我回关';
+
+  @override
+  String get professional_category => '职业';
+
+  @override
+  String get birthdate => '生日';
+
+  @override
+  String get all_profile_changes => '全部资料更改';
+
+  @override
+  String total_changes(int count) {
+    return '共 $count 次更改';
+  }
+
+  @override
+  String get former_usernames => '曾用名';
 
   @override
   String get self_unfollowed => '我取关';
@@ -1030,7 +1050,27 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get profile_updates => '個人資料更新';
 
   @override
-  String get normal_unfollowed => '對方取跟';
+  String get normal_unfollowed => '被取跟';
+
+  @override
+  String get followed_back => '我回跟';
+
+  @override
+  String get professional_category => '職業';
+
+  @override
+  String get birthdate => '生日';
+
+  @override
+  String get all_profile_changes => '全部資料更改';
+
+  @override
+  String total_changes(int count) {
+    return '共 $count 次更改';
+  }
+
+  @override
+  String get former_usernames => '曾用名';
 
   @override
   String get self_unfollowed => '我取跟';

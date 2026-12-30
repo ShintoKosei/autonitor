@@ -11,8 +11,6 @@ extension _UserDetailPageStatWidgets on _UserDetailPageState {
 
   Widget _buildFlexibleStatGrid(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-
     final items = [
       _StatItemData(
         Icons.group_outlined,
@@ -52,86 +50,41 @@ extension _UserDetailPageStatWidgets on _UserDetailPageState {
       ),
     ];
 
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-      padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 8.0),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: theme.dividerColor.withAlpha(51)),
-      ),
+    // 对齐 X 个人主页：「数字(粗体) 标签(灰色)」行内排列，无卡片边框。
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
       child: Wrap(
-        spacing: 8.0,
-        runSpacing: 16.0,
-        alignment: WrapAlignment.spaceEvenly,
+        spacing: 16.0,
+        runSpacing: 4.0,
         children: items.map((item) => _buildGridItem(context, item)).toList(),
       ),
     );
   }
 
   Widget _buildGridItem(BuildContext context, _StatItemData item) {
-    const double itemWidth = 100;
     final colorScheme = Theme.of(context).colorScheme;
 
-    return SizedBox(
-      width: itemWidth,
-      child: InkWell(
-        onTap: widget.isFromHistory
-            ? null
-            : () => _showHistoryChart(context, item),
-        borderRadius: BorderRadius.circular(12), // MD3 standard: larger radius
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+    return InkWell(
+      onTap: widget.isFromHistory ? null : () => _showHistoryChart(context, item),
+      borderRadius: BorderRadius.circular(4),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4.0),
+        child: Text.rich(
+          TextSpan(
             children: [
-              Stack(
-                alignment: Alignment.topRight,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12.0),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(item.icon, size: 18, color: colorScheme.primary),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              item.value,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  // MD3 Hint Icon: Indicates more data/chart available
-                  if (!widget.isFromHistory)
-                    Positioned(
-                      top: -2,
-                      right: 0,
-                      child: Icon(
-                        Icons.analytics_outlined,
-                        size: 10,
-                        color: colorScheme.outline,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                item.label,
+              TextSpan(
+                text: item.value,
                 style: TextStyle(
-                  fontSize: 11,
-                  color:
-                      colorScheme.onSurfaceVariant, // MD3 secondary text color
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              TextSpan(
+                text: ' ${item.label}',
+                style: TextStyle(
+                  fontSize: 15,
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ),
             ],

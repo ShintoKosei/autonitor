@@ -36,7 +36,42 @@ class SearchRepository {
           ))
         .getSingleOrNull();
 
-    return match == null ? null : _toTwitterUser(match);
+    if (match != null) return _toTwitterUser(match);
+
+    // 当前用户名没命中：按曾用名找回改名后的原账号。
+    final former = await (_database.select(_database.screenNameHistory)
+          ..where(
+            (t) =>
+                t.ownerId.equals(ownerId) &
+                t.screenName.lower().equals(normalizedScreenName.toLowerCase()),
+          )
+          ..orderBy([(t) => OrderingTerm.desc(t.changedAt)])
+          ..limit(1))
+        .getSingleOrNull();
+    if (former == null) return null;
+    final renamed = await (_database.select(_database.followUsers)
+          ..where(
+            (t) =>
+                t.ownerId.equals(ownerId) & t.userId.equals(former.userId),
+          ))
+        .getSingleOrNull();
+    return renamed == null ? null : _toTwitterUser(renamed);
+  }
+
+  /// 该用户曾经用过的用户名（新到旧，去重）。
+  Future<List<String>> getFormerScreenNames(
+    String ownerId,
+    String userId,
+  ) async {
+    final rows = await (_database.select(_database.screenNameHistory)
+          ..where((t) => t.ownerId.equals(ownerId) & t.userId.equals(userId))
+          ..orderBy([(t) => OrderingTerm.desc(t.changedAt)]))
+        .get();
+    final seen = <String>{};
+    return [
+      for (final r in rows)
+        if (seen.add(r.screenName.toLowerCase())) r.screenName,
+    ];
   }
 
   /// Search users with complex filters down-pushed to SQL
@@ -70,6 +105,16 @@ class SearchRepository {
             fieldExpressions.add(
               t.screenName.lower().contains(cleanQuery.toLowerCase()),
             );
+            // 曾用名也算命中，这样搜旧用户名能找到改名后的账号。
+            final formerNames = _database.selectOnly(_database.screenNameHistory)
+              ..addColumns([_database.screenNameHistory.userId])
+              ..where(
+                _database.screenNameHistory.ownerId.equals(ownerId) &
+                    _database.screenNameHistory.screenName.lower().contains(
+                      cleanQuery.toLowerCase(),
+                    ),
+              );
+            fieldExpressions.add(t.userId.isInQuery(formerNames));
           }
           if (effectiveFields.contains(SearchField.name)) {
             fieldExpressions.add(

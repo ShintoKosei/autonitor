@@ -132,6 +132,24 @@ class HistoryRepository {
     String ownerId,
     String userId,
   ) async {
+    final r = await _runRelevantDiff(ownerId, userId, 'fetch_latest_diff');
+    return r is Map ? r.cast<String, dynamic>() : null;
+  }
+
+  /// 该用户的全部资料更改（从新到旧），每项含 diffJson / fullJson / timestampMs。
+  Future<List<Map<String, dynamic>>> getAllRelevantDiffs(
+    String ownerId,
+    String userId,
+  ) async {
+    final r = await _runRelevantDiff(ownerId, userId, 'fetch_all_diffs');
+    return r is List ? r.cast<Map<String, dynamic>>() : <Map<String, dynamic>>[];
+  }
+
+  Future<dynamic> _runRelevantDiff(
+    String ownerId,
+    String userId,
+    String action,
+  ) async {
     // 此方法逻辑相对独立，暂时保持原有结构，若需 RunID 支持可参考 getFilteredHistory
     String? latestRawJson;
     List<Map<String, dynamic>> historyEntriesForIsolate = [];
@@ -199,7 +217,7 @@ class HistoryRepository {
     if (latestRawJson == null || historyEntriesForIsolate.isEmpty) return null;
 
     final payload = <String, dynamic>{
-      'action': 'fetch_latest_diff',
+      'action': action,
       'userId': userId,
       'latestRawJson': latestRawJson,
       'historyEntries': historyEntriesForIsolate,
@@ -207,12 +225,9 @@ class HistoryRepository {
     };
 
     try {
-      final result = await _worker.run(payload);
-      if (result is Map) {
-        return result as Map<String, dynamic>;
-      }
+      return await _worker.run(payload);
     } catch (e, s) {
-      logger.e('Failed to fetch latest diff', error: e, stackTrace: s);
+      logger.e('Failed to fetch profile diff ($action)', error: e, stackTrace: s);
     }
     return null;
   }

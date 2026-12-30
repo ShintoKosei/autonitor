@@ -264,6 +264,42 @@ abstract class AppLocalizations {
   /// **'Unfollowed You'**
   String get normal_unfollowed;
 
+  /// Localized text for the followed_back message.
+  ///
+  /// In en, this message translates to:
+  /// **'You Followed Back'**
+  String get followed_back;
+
+  /// Localized text for the professional_category message.
+  ///
+  /// In en, this message translates to:
+  /// **'Professional'**
+  String get professional_category;
+
+  /// Localized text for the birthdate message.
+  ///
+  /// In en, this message translates to:
+  /// **'Birthday'**
+  String get birthdate;
+
+  /// Localized text for the all_profile_changes message.
+  ///
+  /// In en, this message translates to:
+  /// **'All profile changes'**
+  String get all_profile_changes;
+
+  /// Number of recorded profile changes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} changes'**
+  String total_changes(int count);
+
+  /// Localized text for the former_usernames message.
+  ///
+  /// In en, this message translates to:
+  /// **'Former usernames'**
+  String get former_usernames;
+
   /// Localized text for the self_unfollowed message.
   ///
   /// In en, this message translates to:

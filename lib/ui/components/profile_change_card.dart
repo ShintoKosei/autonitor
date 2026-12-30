@@ -232,6 +232,22 @@ class ProfileChangeCard extends StatelessWidget {
         label = l10n.location;
         icon = Icons.location_on_outlined;
         break;
+      case 'professional_category':
+        label = l10n.professional_category;
+        icon = Icons.work_outline;
+        break;
+      case 'birthdate':
+        label = l10n.birthdate;
+        icon = Icons.cake_outlined;
+        break;
+      case 'is_protected':
+        label = l10n.protected;
+        icon = Icons.lock_outline;
+        break;
+      case 'is_verified':
+        label = l10n.verified;
+        icon = Icons.verified_outlined;
+        break;
       case 'avatar':
         label = l10n.avatar;
         icon = Icons.image_outlined;

@@ -3885,6 +3885,360 @@ class SyncLogsCompanion extends UpdateCompanion<SyncLogsEntry> {
   }
 }
 
+class $ScreenNameHistoryTable extends ScreenNameHistory
+    with TableInfo<$ScreenNameHistoryTable, ScreenNameHistoryEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ScreenNameHistoryTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _ownerIdMeta = const VerificationMeta(
+    'ownerId',
+  );
+  @override
+  late final GeneratedColumn<String> ownerId = GeneratedColumn<String>(
+    'owner_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _screenNameMeta = const VerificationMeta(
+    'screenName',
+  );
+  @override
+  late final GeneratedColumn<String> screenName = GeneratedColumn<String>(
+    'screen_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _changedAtMeta = const VerificationMeta(
+    'changedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> changedAt = GeneratedColumn<DateTime>(
+    'changed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    ownerId,
+    userId,
+    screenName,
+    changedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'screen_name_history';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ScreenNameHistoryEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('owner_id')) {
+      context.handle(
+        _ownerIdMeta,
+        ownerId.isAcceptableOrUnknown(data['owner_id']!, _ownerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerIdMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('screen_name')) {
+      context.handle(
+        _screenNameMeta,
+        screenName.isAcceptableOrUnknown(data['screen_name']!, _screenNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_screenNameMeta);
+    }
+    if (data.containsKey('changed_at')) {
+      context.handle(
+        _changedAtMeta,
+        changedAt.isAcceptableOrUnknown(data['changed_at']!, _changedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_changedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ScreenNameHistoryEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ScreenNameHistoryEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      ownerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_id'],
+      )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      screenName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}screen_name'],
+      )!,
+      changedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}changed_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ScreenNameHistoryTable createAlias(String alias) {
+    return $ScreenNameHistoryTable(attachedDatabase, alias);
+  }
+}
+
+class ScreenNameHistoryEntry extends DataClass
+    implements Insertable<ScreenNameHistoryEntry> {
+  final int id;
+  final String ownerId;
+  final String userId;
+  final String screenName;
+  final DateTime changedAt;
+  const ScreenNameHistoryEntry({
+    required this.id,
+    required this.ownerId,
+    required this.userId,
+    required this.screenName,
+    required this.changedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['owner_id'] = Variable<String>(ownerId);
+    map['user_id'] = Variable<String>(userId);
+    map['screen_name'] = Variable<String>(screenName);
+    map['changed_at'] = Variable<DateTime>(changedAt);
+    return map;
+  }
+
+  ScreenNameHistoryCompanion toCompanion(bool nullToAbsent) {
+    return ScreenNameHistoryCompanion(
+      id: Value(id),
+      ownerId: Value(ownerId),
+      userId: Value(userId),
+      screenName: Value(screenName),
+      changedAt: Value(changedAt),
+    );
+  }
+
+  factory ScreenNameHistoryEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ScreenNameHistoryEntry(
+      id: serializer.fromJson<int>(json['id']),
+      ownerId: serializer.fromJson<String>(json['ownerId']),
+      userId: serializer.fromJson<String>(json['userId']),
+      screenName: serializer.fromJson<String>(json['screenName']),
+      changedAt: serializer.fromJson<DateTime>(json['changedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'ownerId': serializer.toJson<String>(ownerId),
+      'userId': serializer.toJson<String>(userId),
+      'screenName': serializer.toJson<String>(screenName),
+      'changedAt': serializer.toJson<DateTime>(changedAt),
+    };
+  }
+
+  ScreenNameHistoryEntry copyWith({
+    int? id,
+    String? ownerId,
+    String? userId,
+    String? screenName,
+    DateTime? changedAt,
+  }) => ScreenNameHistoryEntry(
+    id: id ?? this.id,
+    ownerId: ownerId ?? this.ownerId,
+    userId: userId ?? this.userId,
+    screenName: screenName ?? this.screenName,
+    changedAt: changedAt ?? this.changedAt,
+  );
+  ScreenNameHistoryEntry copyWithCompanion(ScreenNameHistoryCompanion data) {
+    return ScreenNameHistoryEntry(
+      id: data.id.present ? data.id.value : this.id,
+      ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      screenName: data.screenName.present
+          ? data.screenName.value
+          : this.screenName,
+      changedAt: data.changedAt.present ? data.changedAt.value : this.changedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScreenNameHistoryEntry(')
+          ..write('id: $id, ')
+          ..write('ownerId: $ownerId, ')
+          ..write('userId: $userId, ')
+          ..write('screenName: $screenName, ')
+          ..write('changedAt: $changedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, ownerId, userId, screenName, changedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ScreenNameHistoryEntry &&
+          other.id == this.id &&
+          other.ownerId == this.ownerId &&
+          other.userId == this.userId &&
+          other.screenName == this.screenName &&
+          other.changedAt == this.changedAt);
+}
+
+class ScreenNameHistoryCompanion
+    extends UpdateCompanion<ScreenNameHistoryEntry> {
+  final Value<int> id;
+  final Value<String> ownerId;
+  final Value<String> userId;
+  final Value<String> screenName;
+  final Value<DateTime> changedAt;
+  const ScreenNameHistoryCompanion({
+    this.id = const Value.absent(),
+    this.ownerId = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.screenName = const Value.absent(),
+    this.changedAt = const Value.absent(),
+  });
+  ScreenNameHistoryCompanion.insert({
+    this.id = const Value.absent(),
+    required String ownerId,
+    required String userId,
+    required String screenName,
+    required DateTime changedAt,
+  }) : ownerId = Value(ownerId),
+       userId = Value(userId),
+       screenName = Value(screenName),
+       changedAt = Value(changedAt);
+  static Insertable<ScreenNameHistoryEntry> custom({
+    Expression<int>? id,
+    Expression<String>? ownerId,
+    Expression<String>? userId,
+    Expression<String>? screenName,
+    Expression<DateTime>? changedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (ownerId != null) 'owner_id': ownerId,
+      if (userId != null) 'user_id': userId,
+      if (screenName != null) 'screen_name': screenName,
+      if (changedAt != null) 'changed_at': changedAt,
+    });
+  }
+
+  ScreenNameHistoryCompanion copyWith({
+    Value<int>? id,
+    Value<String>? ownerId,
+    Value<String>? userId,
+    Value<String>? screenName,
+    Value<DateTime>? changedAt,
+  }) {
+    return ScreenNameHistoryCompanion(
+      id: id ?? this.id,
+      ownerId: ownerId ?? this.ownerId,
+      userId: userId ?? this.userId,
+      screenName: screenName ?? this.screenName,
+      changedAt: changedAt ?? this.changedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (ownerId.present) {
+      map['owner_id'] = Variable<String>(ownerId.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (screenName.present) {
+      map['screen_name'] = Variable<String>(screenName.value);
+    }
+    if (changedAt.present) {
+      map['changed_at'] = Variable<DateTime>(changedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScreenNameHistoryCompanion(')
+          ..write('id: $id, ')
+          ..write('ownerId: $ownerId, ')
+          ..write('userId: $userId, ')
+          ..write('screenName: $screenName, ')
+          ..write('changedAt: $changedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3897,6 +4251,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ChangeReportsTable changeReports = $ChangeReportsTable(this);
   late final $MediaHistoryTable mediaHistory = $MediaHistoryTable(this);
   late final $SyncLogsTable syncLogs = $SyncLogsTable(this);
+  late final $ScreenNameHistoryTable screenNameHistory =
+      $ScreenNameHistoryTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3909,6 +4265,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     changeReports,
     mediaHistory,
     syncLogs,
+    screenNameHistory,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -6592,6 +6949,226 @@ typedef $$SyncLogsTableProcessedTableManager =
       SyncLogsEntry,
       PrefetchHooks Function()
     >;
+typedef $$ScreenNameHistoryTableCreateCompanionBuilder =
+    ScreenNameHistoryCompanion Function({
+      Value<int> id,
+      required String ownerId,
+      required String userId,
+      required String screenName,
+      required DateTime changedAt,
+    });
+typedef $$ScreenNameHistoryTableUpdateCompanionBuilder =
+    ScreenNameHistoryCompanion Function({
+      Value<int> id,
+      Value<String> ownerId,
+      Value<String> userId,
+      Value<String> screenName,
+      Value<DateTime> changedAt,
+    });
+
+class $$ScreenNameHistoryTableFilterComposer
+    extends Composer<_$AppDatabase, $ScreenNameHistoryTable> {
+  $$ScreenNameHistoryTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerId => $composableBuilder(
+    column: $table.ownerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get screenName => $composableBuilder(
+    column: $table.screenName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get changedAt => $composableBuilder(
+    column: $table.changedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ScreenNameHistoryTableOrderingComposer
+    extends Composer<_$AppDatabase, $ScreenNameHistoryTable> {
+  $$ScreenNameHistoryTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerId => $composableBuilder(
+    column: $table.ownerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get screenName => $composableBuilder(
+    column: $table.screenName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get changedAt => $composableBuilder(
+    column: $table.changedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ScreenNameHistoryTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ScreenNameHistoryTable> {
+  $$ScreenNameHistoryTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get ownerId =>
+      $composableBuilder(column: $table.ownerId, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get screenName => $composableBuilder(
+    column: $table.screenName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get changedAt =>
+      $composableBuilder(column: $table.changedAt, builder: (column) => column);
+}
+
+class $$ScreenNameHistoryTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ScreenNameHistoryTable,
+          ScreenNameHistoryEntry,
+          $$ScreenNameHistoryTableFilterComposer,
+          $$ScreenNameHistoryTableOrderingComposer,
+          $$ScreenNameHistoryTableAnnotationComposer,
+          $$ScreenNameHistoryTableCreateCompanionBuilder,
+          $$ScreenNameHistoryTableUpdateCompanionBuilder,
+          (
+            ScreenNameHistoryEntry,
+            BaseReferences<
+              _$AppDatabase,
+              $ScreenNameHistoryTable,
+              ScreenNameHistoryEntry
+            >,
+          ),
+          ScreenNameHistoryEntry,
+          PrefetchHooks Function()
+        > {
+  $$ScreenNameHistoryTableTableManager(
+    _$AppDatabase db,
+    $ScreenNameHistoryTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ScreenNameHistoryTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ScreenNameHistoryTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ScreenNameHistoryTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> ownerId = const Value.absent(),
+                Value<String> userId = const Value.absent(),
+                Value<String> screenName = const Value.absent(),
+                Value<DateTime> changedAt = const Value.absent(),
+              }) => ScreenNameHistoryCompanion(
+                id: id,
+                ownerId: ownerId,
+                userId: userId,
+                screenName: screenName,
+                changedAt: changedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String ownerId,
+                required String userId,
+                required String screenName,
+                required DateTime changedAt,
+              }) => ScreenNameHistoryCompanion.insert(
+                id: id,
+                ownerId: ownerId,
+                userId: userId,
+                screenName: screenName,
+                changedAt: changedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ScreenNameHistoryTable, ScreenNameHistoryEntry>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $ScreenNameHistoryTable,
+                    ScreenNameHistoryEntry
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ScreenNameHistoryTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ScreenNameHistoryTable,
+      ScreenNameHistoryEntry,
+      $$ScreenNameHistoryTableFilterComposer,
+      $$ScreenNameHistoryTableOrderingComposer,
+      $$ScreenNameHistoryTableAnnotationComposer,
+      $$ScreenNameHistoryTableCreateCompanionBuilder,
+      $$ScreenNameHistoryTableUpdateCompanionBuilder,
+      (
+        ScreenNameHistoryEntry,
+        BaseReferences<
+          _$AppDatabase,
+          $ScreenNameHistoryTable,
+          ScreenNameHistoryEntry
+        >,
+      ),
+      ScreenNameHistoryEntry,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6610,4 +7187,6 @@ class $AppDatabaseManager {
       $$MediaHistoryTableTableManager(_db, _db.mediaHistory);
   $$SyncLogsTableTableManager get syncLogs =>
       $$SyncLogsTableTableManager(_db, _db.syncLogs);
+  $$ScreenNameHistoryTableTableManager get screenNameHistory =>
+      $$ScreenNameHistoryTableTableManager(_db, _db.screenNameHistory);
 }

@@ -68,6 +68,12 @@ class DatabaseUpdater {
         );
       }
 
+      if (prepResult.screenNameChanges.isNotEmpty) {
+        await _database.batchInsertScreenNameHistory(
+          prepResult.screenNameChanges,
+        );
+      }
+
       if (prepResult.historyToInsert.isNotEmpty) {
         await _database.batchInsertFollowUsersHistory(
           prepResult.historyToInsert,
@@ -136,11 +142,13 @@ class _PrepareDataParams {
 class _PrepareDataResult {
   final List<FollowUsersCompanion> companionsToUpsert;
   final List<FollowUsersHistoryCompanion> historyToInsert;
+  final List<ScreenNameHistoryCompanion> screenNameChanges;
   final Set<String> changedUserIds;
 
   _PrepareDataResult({
     required this.companionsToUpsert,
     required this.historyToInsert,
+    required this.screenNameChanges,
     required this.changedUserIds,
   });
 }
@@ -152,6 +160,7 @@ class _PrepareDataResult {
 _PrepareDataResult _prepareDatabaseData(_PrepareDataParams params) {
   final List<FollowUsersCompanion> companionsToUpsert = [];
   final List<FollowUsersHistoryCompanion> historyToInsert = [];
+  final List<ScreenNameHistoryCompanion> screenNameChanges = [];
   final Set<String> changedUserIds = {};
 
   // follower / following 排序索引（API 返回顺序）
@@ -325,6 +334,25 @@ _PrepareDataResult _prepareDatabaseData(_PrepareDataParams params) {
     // 4) dataChanged == true：构建完整的 companion，并写 history（历史记录的 runId 保存 oldRel.runId）
     if (dataChanged) {
       if (oldRel != null) {
+        final oldName = oldRel.screenName;
+        final newName = newUser.screenName;
+        const placeholders = {'Unknown', 'Unavailable'};
+        if (oldName != null &&
+            newName != null &&
+            oldName.isNotEmpty &&
+            newName.isNotEmpty &&
+            oldName != newName &&
+            !placeholders.contains(oldName) &&
+            !placeholders.contains(newName)) {
+          screenNameChanges.add(
+            ScreenNameHistoryCompanion(
+              ownerId: Value(params.ownerId),
+              userId: Value(id),
+              screenName: Value(oldName),
+              changedAt: Value(DateTime.now()),
+            ),
+          );
+        }
         final diffString = diff ?? '';
         if (diffString.isNotEmpty) {
           historyToInsert.add(
@@ -379,6 +407,7 @@ _PrepareDataResult _prepareDatabaseData(_PrepareDataParams params) {
   return _PrepareDataResult(
     companionsToUpsert: companionsToUpsert,
     historyToInsert: historyToInsert,
+    screenNameChanges: screenNameChanges,
     changedUserIds: changedUserIds,
   );
 }

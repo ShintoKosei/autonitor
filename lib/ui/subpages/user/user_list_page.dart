@@ -442,6 +442,8 @@ class _UserListPageState extends ConsumerState<UserListPage> {
         return l10n.deactivated;
       case 'be_followed_back':
         return l10n.be_followed_back;
+      case 'followed_back':
+        return l10n.followed_back;
       case 'new_followers_following':
         return l10n.new_followers_following;
       case 'recovered':

@@ -112,6 +112,35 @@
   "@normal_unfollowed": {
     "description": "Localized text for the normal_unfollowed message."
   },
+  "followed_back": "You Followed Back",
+  "@followed_back": {
+    "description": "Localized text for the followed_back message."
+  },
+  "professional_category": "Professional",
+  "@professional_category": {
+    "description": "Localized text for the professional_category message."
+  },
+  "birthdate": "Birthday",
+  "@birthdate": {
+    "description": "Localized text for the birthdate message."
+  },
+  "all_profile_changes": "All profile changes",
+  "@all_profile_changes": {
+    "description": "Localized text for the all_profile_changes message."
+  },
+  "total_changes": "{count} changes",
+  "@total_changes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    },
+    "description": "Number of recorded profile changes."
+  },
+  "former_usernames": "Former usernames",
+  "@former_usernames": {
+    "description": "Localized text for the former_usernames message."
+  },
   "self_unfollowed": "You Unfollowed",
   "@self_unfollowed": {
     "description": "Localized text for the self_unfollowed message."

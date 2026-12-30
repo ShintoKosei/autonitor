@@ -30,6 +30,7 @@ const Set<String> kTransientChangeTypes = {
   'profile_update',
   'new_followers_following',
   'be_followed_back',
+  'followed_back',
 };
 
 //数据库表定义
@@ -128,6 +129,18 @@ class ChangeReports extends Table {
       text().named('user_snapshot_json').nullable()();
 }
 
+/// 用户名（@handle）更改记录：每行是某个用户**曾经**使用过的用户名。
+/// 账号以 rest_id 为准，改名后仍是同一条 follow_users 记录，旧名在这里留痕，
+/// 用于按旧用户名搜索 / 解析到原账号。
+@DataClassName('ScreenNameHistoryEntry')
+class ScreenNameHistory extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get ownerId => text().named('owner_id')();
+  TextColumn get userId => text().named('user_id')();
+  TextColumn get screenName => text().named('screen_name')();
+  DateTimeColumn get changedAt => dateTime().named('changed_at')();
+}
+
 @DataClassName('MediaHistoryEntry')
 class MediaHistory extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -157,6 +170,7 @@ class SyncLogs extends Table {
     ChangeReports,
     MediaHistory,
     SyncLogs,
+    ScreenNameHistory,
   ],
 )
 // 主class
@@ -165,7 +179,7 @@ class AppDatabase extends _$AppDatabase {
   // 数据库迁移
   @override
   // [Upgraded] Upgrade to version 3 to include indices
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   /// 全新安装只走 onCreate，之前的索引只在 onUpgrade 里建，导致新库完全没有索引。
   static const List<String> _indexStatements = [
@@ -178,6 +192,8 @@ class AppDatabase extends _$AppDatabase {
     'CREATE INDEX IF NOT EXISTS idx_sync_logs_owner ON sync_logs (owner_id, timestamp)',
     'CREATE INDEX IF NOT EXISTS idx_sync_logs_run ON sync_logs (run_id)',
     'CREATE INDEX IF NOT EXISTS idx_account_history_owner ON account_profile_history (owner_id, timestamp)',
+    'CREATE INDEX IF NOT EXISTS idx_snh_user ON screen_name_history (owner_id, user_id)',
+    'CREATE INDEX IF NOT EXISTS idx_snh_name ON screen_name_history (owner_id, screen_name COLLATE NOCASE)',
   ];
 
   @override
@@ -217,7 +233,23 @@ class AppDatabase extends _$AppDatabase {
         await PurgeBackfilledUnknownReports.execute(this);
       }
       if (from < 7) {
-        for (final sql in _indexStatements) {
+        for (final sql in _indexStatements.take(9)) {
+          await customStatement(sql);
+        }
+      }
+      if (from < 8) {
+        await m.createTable(screenNameHistory);
+        // 从已有的反向补丁里回填：补丁里的 screen_name 就是改名前的旧用户名。
+        await customStatement('''
+INSERT INTO screen_name_history (owner_id, user_id, screen_name, changed_at)
+SELECT owner_id, user_id, json_extract(reverse_diff_json, '\$.screen_name'), timestamp
+FROM follow_users_history
+WHERE CASE WHEN json_valid(reverse_diff_json)
+           THEN json_type(reverse_diff_json, '\$.screen_name') = 'text'
+           ELSE 0 END
+  AND json_extract(reverse_diff_json, '\$.screen_name') <> ''
+''');
+        for (final sql in _indexStatements.skip(9)) {
           await customStatement(sql);
         }
       }
@@ -290,6 +322,12 @@ class AppDatabase extends _$AppDatabase {
               tbl.ownerId.equals(ownerId) & tbl.userId.isIn(userIdsToRemove),
         ))
         .go();
+  }
+
+  Future<void> batchInsertScreenNameHistory(
+    List<ScreenNameHistoryCompanion> rows,
+  ) async {
+    await batch((batch) => batch.insertAll(screenNameHistory, rows));
   }
 
   Future<void> batchInsertFollowUsersHistory(
