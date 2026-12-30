@@ -854,10 +854,6 @@
   "@version": {
     "description": "Localized text for the version message."
   },
-  "author_on_twitter": "Author on Twitter",
-  "@author_on_twitter": {
-    "description": "Localized text for the author_on_twitter message."
-  },
   "source_code": "Source Code",
   "@source_code": {
     "description": "Localized text for the source_code message."

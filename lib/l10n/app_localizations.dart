@@ -1260,12 +1260,6 @@ abstract class AppLocalizations {
   /// **'Version'**
   String get version;
 
-  /// Localized text for the author_on_twitter message.
-  ///
-  /// In en, this message translates to:
-  /// **'Author on Twitter'**
-  String get author_on_twitter;
-
   /// Localized text for the source_code message.
   ///
   /// In en, this message translates to:

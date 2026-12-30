@@ -622,9 +622,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get version => '版本';
 
   @override
-  String get author_on_twitter => '作者的 Twitter';
-
-  @override
   String get source_code => '源代码';
 
   @override
@@ -1622,9 +1619,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get version => '版本';
-
-  @override
-  String get author_on_twitter => '作者的 Twitter';
 
   @override
   String get source_code => '原始碼';

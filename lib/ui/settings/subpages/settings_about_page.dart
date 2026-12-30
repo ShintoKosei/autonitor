@@ -82,20 +82,6 @@ class AboutPage extends StatelessWidget {
                 children: [
                   _buildAboutLink(
                     context,
-                    icon: Icons.alternate_email,
-                    title: l10n.author_on_twitter,
-                    subtitle: '@Ak1raQ_love',
-                    onTap: () =>
-                        _openTwitterProfile(context, screenName: 'Ak1raQ_love'),
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 56,
-                    endIndent: 16,
-                    color: colorScheme.outlineVariant,
-                  ),
-                  _buildAboutLink(
-                    context,
                     icon: Icons.code_outlined,
                     title: l10n.source_code,
                     subtitle: l10n.view_on_github,
@@ -180,21 +166,5 @@ class AboutPage extends StatelessWidget {
       ),
       onTap: onTap ?? (url != null ? () => launchUrl(Uri.parse(url)) : null),
     );
-  }
-}
-
-Future<void> _openTwitterProfile(
-  BuildContext context, {
-  required String screenName,
-}) async {
-  if (screenName.isEmpty) return;
-
-  final appUrl = Uri.parse('twitter://user?screen_name=$screenName');
-  final webUrl = Uri.parse('https://x.com/$screenName');
-
-  if (await canLaunchUrl(appUrl)) {
-    await launchUrl(appUrl);
-  } else {
-    await launchUrl(webUrl, mode: LaunchMode.externalApplication);
   }
 }

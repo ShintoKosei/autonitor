@@ -627,9 +627,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get version => 'Version';
 
   @override
-  String get author_on_twitter => 'Author on Twitter';
-
-  @override
   String get source_code => 'Source Code';
 
   @override
