@@ -1,3 +1,4 @@
+import 'package:autonitor/providers/commits_provider.dart';
 import 'package:autonitor/ui/home/commits_page.dart';
 import 'package:autonitor/ui/subpages/user/user_list_page.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,7 +39,12 @@ class _HomePageState extends ConsumerState<HomePage> {
       body: !authState.isInitialized
           ? const Center(child: CircularProgressIndicator())
           : activeAccount != null
-          ? _buildAccountView(context)
+          ? Column(
+              children: [
+                _buildViewingBanner(context, activeAccount.id),
+                Expanded(child: _buildAccountView(context)),
+              ],
+            )
           : _buildNoAccountState(context, widget.onNavigateToAccounts),
       floatingActionButton: activeAccount == null
           ? null
@@ -50,10 +56,51 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
   }
 
+  /// 正在查看历史快照时的提示条（此时不允许同步）。
+  Widget _buildViewingBanner(BuildContext context, String ownerId) {
+    final viewing = ref.watch(viewingRunProvider(ownerId)).value;
+    if (viewing == null) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context)!;
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            Icon(Icons.visibility_outlined, color: cs.onTertiaryContainer),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                l10n.viewing_history_banner(viewing),
+                style: TextStyle(color: cs.onTertiaryContainer),
+              ),
+            ),
+            TextButton(
+              onPressed: () => ref
+                  .read(syncLogsProvider(ownerId).notifier)
+                  .switchBack(),
+              child: Text(l10n.switch_back_latest),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _chooseSyncMode() async {
     final settings = ref.read(settingsProvider).valueOrNull;
     if (settings == null) return;
     final l10n = AppLocalizations.of(context)!;
+    final ownerId = ref.read(activeAccountProvider)?.id;
+    if (ownerId != null &&
+        await ref.read(viewingRunProvider(ownerId).future) != null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.viewing_history_sync_blocked)),
+      );
+      return;
+    }
     final selected = await showDialog<SyncFetchMode>(
       context: context,
       builder: (dialogContext) {

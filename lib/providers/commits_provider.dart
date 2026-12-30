@@ -20,7 +20,22 @@ class SyncLogsNotifier
       ownerId: arg,
       targetRunId: runId,
     );
+    ref.invalidate(viewingRunProvider(arg));
   }
+
+  /// 非破坏性切换：只改查看基准，数据都保留。
+  Future<void> switchTo(String runId) async {
+    await ref.read(databaseProvider).switchToRun(ownerId: arg, targetRunId: runId);
+    ref.invalidate(viewingRunProvider(arg));
+  }
+
+  Future<void> switchBack() async {
+    await ref.read(databaseProvider).switchBackToLatest(arg);
+    ref.invalidate(viewingRunProvider(arg));
+  }
+
+  Future<int> deleteLogs(List<String> runIds) =>
+      ref.read(databaseProvider).deleteSyncLogs(ownerId: arg, runIds: runIds);
 }
 
 /// 全局 Provider 定义
@@ -30,3 +45,8 @@ final syncLogsProvider =
       List<SyncLogsEntry>,
       String
     >(() => SyncLogsNotifier());
+
+/// 当前账号正在查看的历史 runId；null 表示在最新数据上。
+final viewingRunProvider = FutureProvider.autoDispose.family<String?, String>(
+  (ref, ownerId) => ref.watch(databaseProvider).viewingRunId(ownerId),
+);

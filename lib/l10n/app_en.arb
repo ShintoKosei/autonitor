@@ -141,6 +141,70 @@
   "@former_usernames": {
     "description": "Localized text for the former_usernames message."
   },
+  "switch_to_this_history": "Switch to this history",
+  "@switch_to_this_history": {
+    "description": "Localized text for the switch_to_this_history message."
+  },
+  "switch_history_hint": "Switching only changes which sync you are viewing; no data is deleted and you can switch back to the latest any time (syncing is disabled meanwhile). Rolling back deletes every later record.",
+  "@switch_history_hint": {
+    "description": "Localized text for the switch_history_hint message."
+  },
+  "viewing_history_banner": "Viewing history snapshot {runId}",
+  "@viewing_history_banner": {
+    "placeholders": {
+      "runId": {
+        "type": "String"
+      }
+    },
+    "description": "Localized text for the viewing_history_banner message."
+  },
+  "switch_back_latest": "Back to latest",
+  "@switch_back_latest": {
+    "description": "Localized text for the switch_back_latest message."
+  },
+  "selected_count": "{count} selected",
+  "@selected_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    },
+    "description": "Localized text for the selected_count message."
+  },
+  "select_all": "Select all",
+  "@select_all": {
+    "description": "Localized text for the select_all message."
+  },
+  "delete_selected": "Delete selected",
+  "@delete_selected": {
+    "description": "Localized text for the delete_selected message."
+  },
+  "delete_logs_confirm": "Delete {count} sync records? Per-user profile history is not affected.",
+  "@delete_logs_confirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    },
+    "description": "Localized text for the delete_logs_confirm message."
+  },
+  "rollback_confirm": "Delete all later records and restore the state to {runId}? This cannot be undone.",
+  "@rollback_confirm": {
+    "placeholders": {
+      "runId": {
+        "type": "String"
+      }
+    },
+    "description": "Localized text for the rollback_confirm message."
+  },
+  "rollback_done": "Rollback complete",
+  "@rollback_done": {
+    "description": "Localized text for the rollback_done message."
+  },
+  "viewing_history_sync_blocked": "Viewing a history snapshot. Switch back to the latest before syncing.",
+  "@viewing_history_sync_blocked": {
+    "description": "Localized text for the viewing_history_sync_blocked message."
+  },
   "self_unfollowed": "You Unfollowed",
   "@self_unfollowed": {
     "description": "Localized text for the self_unfollowed message."

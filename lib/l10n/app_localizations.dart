@@ -300,6 +300,72 @@ abstract class AppLocalizations {
   /// **'Former usernames'**
   String get former_usernames;
 
+  /// Localized text for the switch_to_this_history message.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to this history'**
+  String get switch_to_this_history;
+
+  /// Localized text for the switch_history_hint message.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching only changes which sync you are viewing; no data is deleted and you can switch back to the latest any time (syncing is disabled meanwhile). Rolling back deletes every later record.'**
+  String get switch_history_hint;
+
+  /// Localized text for the viewing_history_banner message.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewing history snapshot {runId}'**
+  String viewing_history_banner(String runId);
+
+  /// Localized text for the switch_back_latest message.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to latest'**
+  String get switch_back_latest;
+
+  /// Localized text for the selected_count message.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String selected_count(int count);
+
+  /// Localized text for the select_all message.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get select_all;
+
+  /// Localized text for the delete_selected message.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete selected'**
+  String get delete_selected;
+
+  /// Localized text for the delete_logs_confirm message.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {count} sync records? Per-user profile history is not affected.'**
+  String delete_logs_confirm(int count);
+
+  /// Localized text for the rollback_confirm message.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all later records and restore the state to {runId}? This cannot be undone.'**
+  String rollback_confirm(String runId);
+
+  /// Localized text for the rollback_done message.
+  ///
+  /// In en, this message translates to:
+  /// **'Rollback complete'**
+  String get rollback_done;
+
+  /// Localized text for the viewing_history_sync_blocked message.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewing a history snapshot. Switch back to the latest before syncing.'**
+  String get viewing_history_sync_blocked;
+
   /// Localized text for the self_unfollowed message.
   ///
   /// In en, this message translates to:

@@ -113,6 +113,48 @@ class AppLocalizationsZh extends AppLocalizations {
   String get former_usernames => '曾用名';
 
   @override
+  String get switch_to_this_history => '切换到此历史';
+
+  @override
+  String get switch_history_hint =>
+      '切换只是把查看基准换到该次同步，不会删除任何数据，可随时切回最新（切换期间不能同步）。回滚则会删除之后的所有记录。';
+
+  @override
+  String viewing_history_banner(String runId) {
+    return '正在查看 $runId 的历史快照';
+  }
+
+  @override
+  String get switch_back_latest => '切回最新';
+
+  @override
+  String selected_count(int count) {
+    return '已选择 $count 项';
+  }
+
+  @override
+  String get select_all => '全选';
+
+  @override
+  String get delete_selected => '删除所选';
+
+  @override
+  String delete_logs_confirm(int count) {
+    return '删除 $count 条同步记录？不会影响每个用户的资料历史。';
+  }
+
+  @override
+  String rollback_confirm(String runId) {
+    return '删除之后的所有记录，并把状态还原到 $runId？此操作不可撤销。';
+  }
+
+  @override
+  String get rollback_done => '回滚完成';
+
+  @override
+  String get viewing_history_sync_blocked => '正在查看历史快照，请先切回最新再同步';
+
+  @override
   String get self_unfollowed => '我取关';
 
   @override
@@ -1071,6 +1113,48 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get former_usernames => '曾用名';
+
+  @override
+  String get switch_to_this_history => '切換到此歷史';
+
+  @override
+  String get switch_history_hint =>
+      '切換只是把檢視基準換到該次同步，不會刪除任何資料，可隨時切回最新（切換期間不能同步）。回滾則會刪除之後的所有記錄。';
+
+  @override
+  String viewing_history_banner(String runId) {
+    return '正在檢視 $runId 的歷史快照';
+  }
+
+  @override
+  String get switch_back_latest => '切回最新';
+
+  @override
+  String selected_count(int count) {
+    return '已選擇 $count 項';
+  }
+
+  @override
+  String get select_all => '全選';
+
+  @override
+  String get delete_selected => '刪除所選';
+
+  @override
+  String delete_logs_confirm(int count) {
+    return '刪除 $count 條同步記錄？不會影響每個使用者的資料歷史。';
+  }
+
+  @override
+  String rollback_confirm(String runId) {
+    return '刪除之後的所有記錄，並把狀態還原到 $runId？此操作無法復原。';
+  }
+
+  @override
+  String get rollback_done => '回滾完成';
+
+  @override
+  String get viewing_history_sync_blocked => '正在檢視歷史快照，請先切回最新再同步';
 
   @override
   String get self_unfollowed => '我取跟';

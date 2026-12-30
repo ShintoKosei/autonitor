@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:autonitor/services/migrations/introduce_runid.dart';
+import 'package:autonitor/utils/diff_utils.dart';
 import 'package:autonitor/services/migrations/purge_backfilled_unknown_reports.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -176,6 +177,9 @@ class SyncLogs extends Table {
 // 主class
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
+
+  /// 测试用：传入内存数据库。
+  AppDatabase.forTesting(super.e);
   // 数据库迁移
   @override
   // [Upgraded] Upgrade to version 3 to include indices
@@ -488,126 +492,273 @@ WHERE f.status IS NOT NULL
         .watch();
   }
 
-  // 核心回档事务
+  // ---------------------------------------------------------------------------
+  // 历史快照：切换（非破坏性，可切回）与回滚（破坏性）
+  // ---------------------------------------------------------------------------
+
+  static const _followUserCols =
+      'owner_id, user_id, latest_raw_json, name, screen_name, avatar_url, banner_url, bio, '
+      'avatar_local_path, banner_local_path, run_id, is_follower, is_following, follower_sort, following_sort';
+
+  Future<void> _ensureViewTables() async {
+    await customStatement(
+      'CREATE TABLE IF NOT EXISTS follow_users_view_backup AS SELECT * FROM follow_users WHERE 0',
+    );
+    await customStatement(
+      'CREATE TABLE IF NOT EXISTS history_view_state (owner_id TEXT PRIMARY KEY, run_id TEXT NOT NULL)',
+    );
+  }
+
+  /// 当前正在查看的历史 runId；null 表示在最新数据上。
+  Future<String?> viewingRunId(String ownerId) async {
+    await _ensureViewTables();
+    final row = await customSelect(
+      'SELECT run_id FROM history_view_state WHERE owner_id = ?',
+      variables: [Variable<String>(ownerId)],
+    ).getSingleOrNull();
+    return row?.read<String>('run_id');
+  }
+
+  Future<void> _backupFollowUsers(String ownerId) async {
+    await customStatement(
+      'DELETE FROM follow_users_view_backup WHERE owner_id = ?',
+      [ownerId],
+    );
+    await customStatement(
+      'INSERT INTO follow_users_view_backup SELECT * FROM follow_users WHERE owner_id = ?',
+      [ownerId],
+    );
+  }
+
+  /// 用备份覆盖回 follow_users。用 UPSERT 而不是 DELETE/REPLACE，避免外键级联误删历史。
+  Future<void> _restoreFollowUsers(String ownerId) async {
+    final cols = _followUserCols.split(', ').where((c) => c != 'owner_id' && c != 'user_id');
+    final set = cols.map((c) => '$c = excluded.$c').join(', ');
+    await customStatement(
+      'INSERT INTO follow_users ($_followUserCols) '
+      'SELECT $_followUserCols FROM follow_users_view_backup WHERE owner_id = ? '
+      'ON CONFLICT(owner_id, user_id) DO UPDATE SET $set',
+      [ownerId],
+    );
+  }
+
+  /// 把 follow_users 还原成「某次同步结束时」的样子（逐用户回放反向补丁）。
+  /// destructive=false：目标时间点之后才出现的用户只清掉关注/粉丝标志，行保留（切回时由备份恢复）。
+  /// destructive=true：这些用户整行删除。返回已被回放的历史条目 id。
+  Future<List<int>> _applyStateAsOfRun(
+    String ownerId,
+    String targetRunId, {
+    required bool destructive,
+  }) async {
+    final logs = await (select(syncLogs)..where((t) => t.ownerId.equals(ownerId))).get();
+    final runTime = {for (final l in logs) l.runId: l.timestamp};
+    final target = runTime[targetRunId];
+    if (target == null) throw StateError('Unknown sync run: $targetRunId');
+
+    final users = await (select(followUsers)..where((t) => t.ownerId.equals(ownerId))).get();
+    final history =
+        await (select(followUsersHistory)
+              ..where((t) => t.ownerId.equals(ownerId))
+              ..orderBy([
+                (t) => OrderingTerm.desc(t.timestamp),
+                (t) => OrderingTerm.desc(t.id),
+              ]))
+            .get();
+    final byUser = <String, List<FollowUserHistoryEntry>>{};
+    for (final h in history) {
+      byUser.putIfAbsent(h.userId, () => []).add(h);
+    }
+
+    final applied = <int>[];
+    for (final u in users) {
+      final currentRunTs = u.runId == null ? null : runTime[u.runId];
+      // 状态不晚于目标点（或无法判断）：保持不动。
+      if (currentRunTs == null || !currentRunTs.isAfter(target)) continue;
+
+      Map<String, dynamic>? json;
+      try {
+        json = u.latestRawJson == null
+            ? null
+            : Map<String, dynamic>.from(jsonDecode(u.latestRawJson!) as Map);
+      } catch (_) {
+        json = null;
+      }
+
+      var restored = false;
+      String? restoredRunId = u.runId;
+      final steps = <int>[];
+      if (json != null) {
+        for (final h in byUser[u.userId] ?? const <FollowUserHistoryEntry>[]) {
+          json = applyReversePatch(json!, h.reverseDiffJson);
+          steps.add(h.id);
+          restoredRunId = h.runId;
+          final ts = h.runId == null ? null : runTime[h.runId];
+          if (ts == null || !ts.isAfter(target)) {
+            restored = true;
+            break;
+          }
+        }
+      }
+
+      if (!restored || json == null) {
+        // 目标时间点还不存在这个用户。
+        if (destructive) {
+          await (delete(followUsersHistory)..where(
+                (t) => t.ownerId.equals(ownerId) & t.userId.equals(u.userId),
+              ))
+              .go();
+          await (delete(followUsers)..where(
+                (t) => t.ownerId.equals(ownerId) & t.userId.equals(u.userId),
+              ))
+              .go();
+        } else {
+          await (update(followUsers)..where(
+                (t) => t.ownerId.equals(ownerId) & t.userId.equals(u.userId),
+              ))
+              .write(
+            const FollowUsersCompanion(
+              isFollower: Value(false),
+              isFollowing: Value(false),
+            ),
+          );
+        }
+        continue;
+      }
+
+      applied.addAll(steps);
+      final j = json;
+      String? s(String k) => j[k] as String?;
+      bool? bl(String k) => j[k] as bool?;
+      await (update(followUsers)..where(
+            (t) => t.ownerId.equals(ownerId) & t.userId.equals(u.userId),
+          ))
+          .write(
+        FollowUsersCompanion(
+          latestRawJson: Value(jsonEncode(j)),
+          name: Value(s('name')),
+          screenName: Value(s('screen_name')),
+          avatarUrl: Value(s('avatar_url')),
+          bannerUrl: Value(s('banner_url')),
+          bio: Value(s('bio')),
+          avatarLocalPath: Value(s('avatar_local_path')),
+          bannerLocalPath: Value(s('banner_local_path')),
+          isFollower: Value(bl('is_follower') ?? u.isFollower),
+          isFollowing: Value(bl('is_following') ?? u.isFollowing),
+          runId: Value(restoredRunId),
+        ),
+      );
+    }
+    return applied;
+  }
+
+  /// 非破坏性切换：把查看基准切到某次同步，不删任何数据；切到最新或调用 [switchBackToLatest] 即可恢复。
+  Future<void> switchToRun({
+    required String ownerId,
+    required String targetRunId,
+  }) async {
+    await _ensureViewTables();
+    await transaction(() async {
+      final latest =
+          await (select(syncLogs)
+                ..where((t) => t.ownerId.equals(ownerId))
+                ..orderBy([(t) => OrderingTerm.desc(t.timestamp)])
+                ..limit(1))
+              .getSingleOrNull();
+      final viewing = await viewingRunId(ownerId);
+      if (latest != null && latest.runId == targetRunId) {
+        if (viewing != null) await _switchBackInTx(ownerId);
+        return;
+      }
+      if (viewing != null) {
+        await _restoreFollowUsers(ownerId); // 先回到最新，再从最新出发切换
+      } else {
+        await _backupFollowUsers(ownerId);
+      }
+      await _applyStateAsOfRun(ownerId, targetRunId, destructive: false);
+      await customStatement(
+        'INSERT INTO history_view_state (owner_id, run_id) VALUES (?, ?) '
+        'ON CONFLICT(owner_id) DO UPDATE SET run_id = excluded.run_id',
+        [ownerId, targetRunId],
+      );
+    });
+  }
+
+  Future<void> _switchBackInTx(String ownerId) async {
+    await _restoreFollowUsers(ownerId);
+    await customStatement(
+      'DELETE FROM follow_users_view_backup WHERE owner_id = ?',
+      [ownerId],
+    );
+    await customStatement(
+      'DELETE FROM history_view_state WHERE owner_id = ?',
+      [ownerId],
+    );
+  }
+
+  Future<void> switchBackToLatest(String ownerId) async {
+    await _ensureViewTables();
+    await transaction(() => _switchBackInTx(ownerId));
+  }
+
+  /// 破坏性回滚：把状态还原到某次同步，并删除之后的同步记录、变更报告、历史补丁、曾用名记录。
   Future<void> rollbackToRun({
     required String ownerId,
     required String targetRunId,
   }) async {
+    await _ensureViewTables();
     await transaction(() async {
-      // 1. 获取目标 RunID 的元数据（用于确定时间界限）
+      if (await viewingRunId(ownerId) != null) await _switchBackInTx(ownerId);
+
       final targetLog = await (select(
         syncLogs,
-      )..where((tbl) => tbl.runId.equals(targetRunId))).getSingle();
+      )..where((t) => t.runId.equals(targetRunId))).getSingle();
       final targetTime = targetLog.timestamp;
 
-      // 2. 获取所有在目标时间点之后的历史记录，并按时间倒序排列
-      // 必须倒序（从新到旧）应用 Diff，才能正确回溯状态
-      final futureHistory =
-          await (select(followUsersHistory)
-                ..where(
-                  (tbl) =>
-                      tbl.ownerId.equals(ownerId) &
-                      tbl.timestamp.isBiggerThanValue(targetTime),
-                )
-                ..orderBy([(t) => OrderingTerm.desc(t.timestamp)]))
-              .get();
-
-      // 3. 应用反向 Diff 覆盖 follow_users 表
-      for (final history in futureHistory) {
-        final Map<String, dynamic> diffData = jsonDecode(
-          history.reverseDiffJson,
-        );
-
-        // 修正路径字段：由于 Drift 默认 JSON Key 可能与列名不同，
-        // 这里手动确保 avatar_local_path 和 banner_local_path 被正确映射
-        final companion = FollowUsersCompanion(
-          latestRawJson: diffData.containsKey('latest_raw_json')
-              ? Value(diffData['latest_raw_json'] as String?)
-              : const Value.absent(),
-          name: diffData.containsKey('name')
-              ? Value(diffData['name'] as String?)
-              : const Value.absent(),
-          screenName: diffData.containsKey('screen_name')
-              ? Value(diffData['screen_name'] as String?)
-              : const Value.absent(),
-          avatarUrl: diffData.containsKey('avatar_url')
-              ? Value(diffData['avatar_url'] as String?)
-              : const Value.absent(),
-          bannerUrl: diffData.containsKey('banner_url')
-              ? Value(diffData['banner_url'] as String?)
-              : const Value.absent(),
-          bio: diffData.containsKey('bio')
-              ? Value(diffData['bio'] as String?)
-              : const Value.absent(),
-          avatarLocalPath: diffData.containsKey('avatar_local_path')
-              ? Value(diffData['avatar_local_path'] as String?)
-              : const Value.absent(),
-          bannerLocalPath: diffData.containsKey('banner_local_path')
-              ? Value(diffData['banner_local_path'] as String?)
-              : const Value.absent(),
-          isFollower: diffData.containsKey('is_follower')
-              ? Value(diffData['is_follower'] as bool)
-              : const Value.absent(),
-          isFollowing: diffData.containsKey('is_following')
-              ? Value(diffData['is_following'] as bool)
-              : const Value.absent(),
-          followerSort: diffData.containsKey('follower_sort')
-              ? Value(diffData['follower_sort'] as int?)
-              : const Value.absent(),
-          followingSort: diffData.containsKey('following_sort')
-              ? Value(diffData['following_sort'] as int?)
-              : const Value.absent(),
-        );
-
-        await (update(followUsers)..where(
-              (tbl) =>
-                  tbl.ownerId.equals(ownerId) &
-                  tbl.userId.equals(history.userId),
-            ))
-            .write(companion);
+      final applied = await _applyStateAsOfRun(
+        ownerId,
+        targetRunId,
+        destructive: true,
+      );
+      for (var i = 0; i < applied.length; i += 500) {
+        final chunk = applied.sublist(i, (i + 500).clamp(0, applied.length));
+        await (delete(followUsersHistory)..where((t) => t.id.isIn(chunk))).go();
       }
 
-      // 4. 删除“未来”的用户
-      // 逻辑：如果在应用完所有反向 Diff 后，某个用户的 runId 仍然属于“未来”的 RunID，
-      // 或者该用户是在 targetTime 之后才第一次出现的，则将其删除。
-      // 这里通过时间戳比对删除所有在目标时间后新增且没有更早历史记录的用户。
-      await (delete(followUsers)..where((tbl) {
-            return tbl.ownerId.equals(ownerId) &
-                tbl.runId.isNotInQuery(
-                  selectOnly(syncLogs)
-                    ..addColumns([syncLogs.runId])
-                    ..where(
-                      syncLogs.timestamp.isSmallerOrEqualValue(targetTime),
-                    ),
-                );
-          }))
-          .go();
-
-      // 5. 清理“未来”的辅助数据
-      // 删除目标时间点之后的同步日志
       await (delete(syncLogs)..where(
-            (tbl) =>
-                tbl.ownerId.equals(ownerId) &
-                tbl.timestamp.isBiggerThanValue(targetTime),
+            (t) => t.ownerId.equals(ownerId) & t.timestamp.isBiggerThanValue(targetTime),
           ))
           .go();
-
-      // 删除目标时间点之后的变更报告
       await (delete(changeReports)..where(
-            (tbl) =>
-                tbl.ownerId.equals(ownerId) &
-                tbl.timestamp.isBiggerThanValue(targetTime),
+            (t) => t.ownerId.equals(ownerId) & t.timestamp.isBiggerThanValue(targetTime),
           ))
           .go();
-
-      // 删除已经回档过的历史记录
-      await (delete(followUsersHistory)..where(
-            (tbl) =>
-                tbl.ownerId.equals(ownerId) &
-                tbl.timestamp.isBiggerThanValue(targetTime),
+      await (delete(screenNameHistory)..where(
+            (t) => t.ownerId.equals(ownerId) & t.changedAt.isBiggerThanValue(targetTime),
           ))
           .go();
     });
+  }
+
+  /// 多选删除同步记录。只删时间线上的条目，不动每个用户的历史补丁链，数据保持一致。
+  /// 最新一次同步和正在查看的那次不允许删除。
+  Future<int> deleteSyncLogs({
+    required String ownerId,
+    required List<String> runIds,
+  }) async {
+    if (runIds.isEmpty) return 0;
+    final latest =
+        await (select(syncLogs)
+              ..where((t) => t.ownerId.equals(ownerId))
+              ..orderBy([(t) => OrderingTerm.desc(t.timestamp)])
+              ..limit(1))
+            .getSingleOrNull();
+    final viewing = await viewingRunId(ownerId);
+    final ids = runIds.where((r) => r != latest?.runId && r != viewing).toList();
+    if (ids.isEmpty) return 0;
+    return (delete(syncLogs)..where(
+          (t) => t.ownerId.equals(ownerId) & t.runId.isIn(ids),
+        ))
+        .go();
   }
 }
 

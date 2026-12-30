@@ -114,6 +114,49 @@ class AppLocalizationsEn extends AppLocalizations {
   String get former_usernames => 'Former usernames';
 
   @override
+  String get switch_to_this_history => 'Switch to this history';
+
+  @override
+  String get switch_history_hint =>
+      'Switching only changes which sync you are viewing; no data is deleted and you can switch back to the latest any time (syncing is disabled meanwhile). Rolling back deletes every later record.';
+
+  @override
+  String viewing_history_banner(String runId) {
+    return 'Viewing history snapshot $runId';
+  }
+
+  @override
+  String get switch_back_latest => 'Back to latest';
+
+  @override
+  String selected_count(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String get select_all => 'Select all';
+
+  @override
+  String get delete_selected => 'Delete selected';
+
+  @override
+  String delete_logs_confirm(int count) {
+    return 'Delete $count sync records? Per-user profile history is not affected.';
+  }
+
+  @override
+  String rollback_confirm(String runId) {
+    return 'Delete all later records and restore the state to $runId? This cannot be undone.';
+  }
+
+  @override
+  String get rollback_done => 'Rollback complete';
+
+  @override
+  String get viewing_history_sync_blocked =>
+      'Viewing a history snapshot. Switch back to the latest before syncing.';
+
+  @override
   String get self_unfollowed => 'You Unfollowed';
 
   @override
