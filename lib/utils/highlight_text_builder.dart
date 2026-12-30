@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class HighlightTextBuilder {
   /// 构建带有高亮的富文本

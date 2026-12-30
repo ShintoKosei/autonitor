@@ -4,7 +4,7 @@ import '../services/graphql_path_service.dart'; // 远程 API 获取
 import 'settings_provider.dart'; // 访问 AppSettings
 import '../services/log_service.dart';
 import '../models/app_settings.dart'; // 导入 AppSettings 和 QueryIdSource
-import 'package:flutter/material.dart'; // 用于 SnackBar
+import 'package:material_ui/material_ui.dart'; // 用于 SnackBar
 
 // 假设这是所有需要配置的 Operation Name 列表 (与 Service 中保持一致)
 const List<String> _targetOperations = [

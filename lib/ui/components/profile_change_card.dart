@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:autonitor/ui/subpages/user/user_list_page.dart';
 import 'package:diff_match_patch/diff_match_patch.dart' as diff_utils;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:autonitor/models/twitter_user.dart';
 import 'package:intl/intl.dart';
 

@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:photo_view/photo_view.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -200,7 +200,7 @@ class _FullScreenImageViewerState extends State<FullScreenImageViewer> {
       }
 
       // 调用 FilePicker saveFile，全平台统一
-      final outputFile = await FilePicker.platform.saveFile(
+      final outputFile = await FilePicker.saveFile(
         fileName: fileName,
         type: FileType.image,
         bytes: bytes, // 必须提供

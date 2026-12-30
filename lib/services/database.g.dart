@@ -4000,10 +4000,7 @@ final class $$LoggedAccountsTableReferences
   _accountProfileHistoryRefsTable(_$AppDatabase db) =>
       MultiTypedResultKey.fromTable(
         db.accountProfileHistory,
-        aliasName: $_aliasNameGenerator(
-          db.loggedAccounts.id,
-          db.accountProfileHistory.ownerId,
-        ),
+        aliasName: 'logged_accounts__id__account_profile_history__owner_id',
       );
 
   $$AccountProfileHistoryTableProcessedTableManager
@@ -4024,10 +4021,7 @@ final class $$LoggedAccountsTableReferences
   static MultiTypedResultKey<$FollowUsersTable, List<FollowUser>>
   _followUsersRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
     db.followUsers,
-    aliasName: $_aliasNameGenerator(
-      db.loggedAccounts.id,
-      db.followUsers.ownerId,
-    ),
+    aliasName: 'logged_accounts__id__follow_users__owner_id',
   );
 
   $$FollowUsersTableProcessedTableManager get followUsersRefs {
@@ -4045,10 +4039,7 @@ final class $$LoggedAccountsTableReferences
   static MultiTypedResultKey<$ChangeReportsTable, List<ChangeReportEntry>>
   _changeReportsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
     db.changeReports,
-    aliasName: $_aliasNameGenerator(
-      db.loggedAccounts.id,
-      db.changeReports.ownerId,
-    ),
+    aliasName: 'logged_accounts__id__change_reports__owner_id',
   );
 
   $$ChangeReportsTableProcessedTableManager get changeReportsRefs {
@@ -4657,7 +4648,7 @@ class $$LoggedAccountsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$LoggedAccountsTable, LoggedAccount>(table),
                   $$LoggedAccountsTableReferences(db, table, e),
                 ),
               )
@@ -4679,10 +4670,11 @@ class $$LoggedAccountsTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (accountProfileHistoryRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           LoggedAccount,
                           $LoggedAccountsTable,
-                          AccountProfileHistoryEntry
+                          AccountProfileHistoryEntry,
+                          $AccountProfileHistoryTable
                         >(
                           currentTable: table,
                           referencedTable: $$LoggedAccountsTableReferences
@@ -4693,17 +4685,16 @@ class $$LoggedAccountsTableTableManager
                                 table,
                                 p0,
                               ).accountProfileHistoryRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.ownerId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'owner_id',
                           typedResults: items,
                         ),
                       if (followUsersRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           LoggedAccount,
                           $LoggedAccountsTable,
-                          FollowUser
+                          FollowUser,
+                          $FollowUsersTable
                         >(
                           currentTable: table,
                           referencedTable: $$LoggedAccountsTableReferences
@@ -4714,17 +4705,16 @@ class $$LoggedAccountsTableTableManager
                                 table,
                                 p0,
                               ).followUsersRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.ownerId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'owner_id',
                           typedResults: items,
                         ),
                       if (changeReportsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           LoggedAccount,
                           $LoggedAccountsTable,
-                          ChangeReportEntry
+                          ChangeReportEntry,
+                          $ChangeReportsTable
                         >(
                           currentTable: table,
                           referencedTable: $$LoggedAccountsTableReferences
@@ -4735,10 +4725,8 @@ class $$LoggedAccountsTableTableManager
                                 table,
                                 p0,
                               ).changeReportsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.ownerId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'owner_id',
                           typedResults: items,
                         ),
                     ];
@@ -4795,13 +4783,9 @@ final class $$AccountProfileHistoryTableReferences
     super.$_typedResult,
   );
 
-  static $LoggedAccountsTable _ownerIdTable(_$AppDatabase db) =>
-      db.loggedAccounts.createAlias(
-        $_aliasNameGenerator(
-          db.accountProfileHistory.ownerId,
-          db.loggedAccounts.id,
-        ),
-      );
+  static $LoggedAccountsTable _ownerIdTable(_$AppDatabase db) => db
+      .loggedAccounts
+      .createAlias('account_profile_history__owner_id__logged_accounts__id');
 
   $$LoggedAccountsTableProcessedTableManager get ownerId {
     final $_column = $_itemColumn<String>('owner_id')!;
@@ -5022,7 +5006,10 @@ class $$AccountProfileHistoryTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<
+                    $AccountProfileHistoryTable,
+                    AccountProfileHistoryEntry
+                  >(table),
                   $$AccountProfileHistoryTableReferences(db, table, e),
                 ),
               )
@@ -5131,10 +5118,9 @@ final class $$FollowUsersTableReferences
     extends BaseReferences<_$AppDatabase, $FollowUsersTable, FollowUser> {
   $$FollowUsersTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
-  static $LoggedAccountsTable _ownerIdTable(_$AppDatabase db) =>
-      db.loggedAccounts.createAlias(
-        $_aliasNameGenerator(db.followUsers.ownerId, db.loggedAccounts.id),
-      );
+  static $LoggedAccountsTable _ownerIdTable(_$AppDatabase db) => db
+      .loggedAccounts
+      .createAlias('follow_users__owner_id__logged_accounts__id');
 
   $$LoggedAccountsTableProcessedTableManager get ownerId {
     final $_column = $_itemColumn<String>('owner_id')!;
@@ -5549,7 +5535,7 @@ class $$FollowUsersTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$FollowUsersTable, FollowUser>(table),
                   $$FollowUsersTableReferences(db, table, e),
                 ),
               )
@@ -5813,7 +5799,18 @@ class $$FollowUsersHistoryTableTableManager
                 timestamp: timestamp,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$FollowUsersHistoryTable, FollowUserHistoryEntry>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $FollowUsersHistoryTable,
+                    FollowUserHistoryEntry
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -5869,10 +5866,9 @@ final class $$ChangeReportsTableReferences
     super.$_typedResult,
   );
 
-  static $LoggedAccountsTable _ownerIdTable(_$AppDatabase db) =>
-      db.loggedAccounts.createAlias(
-        $_aliasNameGenerator(db.changeReports.ownerId, db.loggedAccounts.id),
-      );
+  static $LoggedAccountsTable _ownerIdTable(_$AppDatabase db) => db
+      .loggedAccounts
+      .createAlias('change_reports__owner_id__logged_accounts__id');
 
   $$LoggedAccountsTableProcessedTableManager get ownerId {
     final $_column = $_itemColumn<String>('owner_id')!;
@@ -6118,7 +6114,7 @@ class $$ChangeReportsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$ChangeReportsTable, ChangeReportEntry>(table),
                   $$ChangeReportsTableReferences(db, table, e),
                 ),
               )
@@ -6360,7 +6356,16 @@ class $$MediaHistoryTableTableManager
                 isHighQuality: isHighQuality,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$MediaHistoryTable, MediaHistoryEntry>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $MediaHistoryTable,
+                    MediaHistoryEntry
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -6554,7 +6559,16 @@ class $$SyncLogsTableTableManager
                 ownerId: ownerId,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$SyncLogsTable, SyncLogsEntry>(table),
+                  BaseReferences<_$AppDatabase, $SyncLogsTable, SyncLogsEntry>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),

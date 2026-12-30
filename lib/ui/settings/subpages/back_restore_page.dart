@@ -123,12 +123,13 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
   Future<String?> _saveBackupFile(_BackupKind kind, Uint8List bytes) async {
     final fileName = _backupFileName(kind);
     if (!Platform.isAndroid) {
-      return FilePicker.platform.saveFile(
+      final saved = await FilePicker.saveFile(
         fileName: fileName,
         type: FileType.custom,
         allowedExtensions: [_backupExtension(kind)],
         bytes: bytes,
       );
+      return saved?.toFilePath();
     }
 
     // file_picker sends `bytes` through a platform channel on Android.  A
@@ -231,16 +232,12 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       _BackupKind.database => ['db'],
       _BackupKind.media || _BackupKind.all => ['zip'],
     };
-    final selected = await FilePicker.platform.pickFiles(
+    final selected = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: extensions,
-      // Android must not copy a large ZIP into a Uint8List before restore.
-      // file_picker supplies a local cache path for the selected document.
-      withData: false,
+      // file_picker 13 always supplies a local cache path (no in-memory data).
     );
-    final sourcePath = selected != null && selected.files.length == 1
-        ? selected.files.single.path
-        : null;
+    final sourcePath = selected.length == 1 ? selected.single.path : null;
     if (sourcePath == null) return;
     if (!mounted) return;
 

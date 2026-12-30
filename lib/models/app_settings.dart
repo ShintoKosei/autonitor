@@ -1,5 +1,5 @@
 import 'package:autonitor/models/graphql_operation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum AvatarQuality { low, high }
 

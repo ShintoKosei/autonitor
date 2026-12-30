@@ -95,7 +95,7 @@ class AnalysisService extends StateNotifier<AnalysisState> {
     if (!Platform.isAndroid) return;
     const androidInit = AndroidInitializationSettings('ic_launcher_foreground');
     const initSettings = InitializationSettings(android: androidInit);
-    _localNotifications.initialize(initSettings);
+    _localNotifications.initialize(settings: initSettings);
   }
 
   Future<void> _showStatusNotification(String title, String body) async {
@@ -107,10 +107,10 @@ class AnalysisService extends StateNotifier<AnalysisState> {
       priority: Priority.high,
     );
     await _localNotifications.show(
-      1,
-      title,
-      body,
-      const NotificationDetails(android: androidDetails),
+      id: 1,
+      title: title,
+      body: body,
+      notificationDetails: const NotificationDetails(android: androidDetails),
     );
   }
 

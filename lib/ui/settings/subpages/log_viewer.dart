@@ -174,12 +174,13 @@ class LogViewerPage extends ConsumerWidget {
   Future<String?> _saveLogFile(String fileName, String text) async {
     final bytes = Uint8List.fromList(utf8.encode(text));
     if (!Platform.isAndroid) {
-      return FilePicker.platform.saveFile(
+      final saved = await FilePicker.saveFile(
         fileName: fileName,
         type: FileType.custom,
         allowedExtensions: const ['log'],
         bytes: bytes,
       );
+      return saved?.toFilePath();
     }
 
     // Android 上先落到临时文件，再让原生侧按 URI 流式复制，
