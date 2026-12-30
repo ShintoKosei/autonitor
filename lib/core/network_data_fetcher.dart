@@ -6,6 +6,7 @@ import '../services/twitter_api_v1_service.dart';
 import '../models/twitter_user.dart';
 import '../models/sync_progress.dart';
 import '../utils/runid_generator.dart';
+import 'fetch_retry.dart';
 
 typedef LogCallback = void Function(String message);
 
@@ -77,25 +78,28 @@ class NetworkDataFetcher {
     final Map<String, TwitterUser> followingUsers = {};
 
     Future<void> fetchFollowers() async {
-      // Fetch Followers (GQL first, legacy V1 as fallback)
-      _log("Fetching new followers from API (GQL)...");
-      final bool gqlFollowersOk = await _fetchFollowersViaGql(
-        newFollowerIds,
-        followerUsers,
-        currentRunId,
-        followersTotal,
-      );
-      if (!gqlFollowersOk) {
-        _log(
-          "GQL followers returned nothing; falling back to legacy V1 endpoint...",
-        );
-        await _fetchFollowersViaV1(
+      // V1 优先（count=200，省请求避免 GQL 429）；仅第 1 页失败或为空时回退 GQL。
+      _log("Fetching new followers from API (V1)...");
+      await fetchWithFirstPageFallback(
+        label: 'followers',
+        log: _log,
+        clearPartial: () {
+          newFollowerIds.clear();
+          followerUsers.clear();
+        },
+        fetchPrimary: () => _fetchFollowersViaV1(
           newFollowerIds,
           followerUsers,
           currentRunId,
           followersTotal,
-        );
-      }
+        ),
+        fetchFallback: () => _fetchFollowersViaGql(
+          newFollowerIds,
+          followerUsers,
+          currentRunId,
+          followersTotal,
+        ),
+      );
     }
 
     Future<void> fetchFollowing() async {
@@ -195,11 +199,8 @@ class NetworkDataFetcher {
     );
   }
 
-  /// 通过 GraphQL `Followers` 拉取关注者列表。
-  ///
-  /// X 已把关注/粉丝列表迁到 GraphQL，旧的 v1.1 `followers/list.json` 随时可能
-  /// 下线；这里优先走 GQL，拿不到任何用户时由调用方回退到 V1。
-  Future<bool> _fetchFollowersViaGql(
+  /// 通过 GraphQL `Followers` 拉取关注者列表。任何中途错误或用户停止都直接抛出。
+  Future<void> _fetchFollowersViaGql(
     Set<String> newFollowerIds,
     Map<String, TwitterUser> newUsers,
     String currentRunId,
@@ -213,80 +214,73 @@ class NetworkDataFetcher {
     var page = 0;
     var transactionIdLogged = false;
 
-    try {
-      do {
-        await _checkPauseCallback();
-        final transactionId = await _ref
-            .read(transactionIdProvider.notifier)
-            .generate(
-              method: "GET",
-              url: "https://api.x.com/graphql/$queryId/Followers",
-            );
-        if (!transactionIdLogged) {
-          transactionIdLogged = true;
-          _log(
-            transactionId == null
-                ? 'Transaction ID unavailable for Followers; sending request without it.'
-                : 'Generated Transaction ID for Followers: $transactionId',
+    do {
+      await _checkPauseCallback();
+      final transactionId = await _ref
+          .read(transactionIdProvider.notifier)
+          .generate(
+            method: "GET",
+            url: "https://api.x.com/graphql/$queryId/Followers",
           );
-        }
-
-        final result = await _retryAfterRateLimit(
-          () => _apiServiceGql.getFollowers(
-            _ownerId,
-            _ownerCookie,
-            transactionId,
-            nextCursor ?? '-1',
-            queryId,
-            extraFeatureSwitches: featureSwitches,
-            extraFieldToggles: fieldToggles,
-            apiRequestMode: _apiRequestMode,
-            cffiUrl: _cffiUrl,
-            cffiApiKey: _cffiApiKey,
-          ),
-        );
-        for (final userJson in result.users) {
-          final userId =
-              userJson['result']?['rest_id']?.toString() ??
-              userJson['result']?['id']?.toString();
-          if (userId != null) {
-            newFollowerIds.add(userId);
-            newUsers[userId] = TwitterUser.fromGraphQL(userJson, currentRunId);
-          }
-        }
-        nextCursor = result.nextCursor;
-        page++;
-        _onProgress?.call(
-          SyncProgress(
-            stage: SyncStage.fetchingNetwork,
-            step: SyncStep.fetchingFollowers,
-            completedItems: newFollowerIds.length,
-            totalItems: followersTotal,
-            currentBatch: page,
-          ),
-        );
+      if (!transactionIdLogged) {
+        transactionIdLogged = true;
         _log(
-          "Fetched ${result.users.length} followers, next cursor: $nextCursor",
+          transactionId == null
+              ? 'Transaction ID unavailable for Followers; sending request without it.'
+              : 'Generated Transaction ID for Followers: $transactionId',
         );
-        if (result.users.isEmpty &&
-            (nextCursor == null || nextCursor.isEmpty)) {
-          break;
-        }
-      } while (nextCursor != null &&
-          nextCursor.isNotEmpty &&
-          !nextCursor.startsWith('0|'));
-      _log(
-        "Finished fetching followers. Total unique users so far: ${newUsers.length}",
+      }
+
+      final result = await _retryAfterRateLimit(
+        () => _apiServiceGql.getFollowers(
+          _ownerId,
+          _ownerCookie,
+          transactionId,
+          nextCursor ?? '-1',
+          queryId,
+          extraFeatureSwitches: featureSwitches,
+          extraFieldToggles: fieldToggles,
+          apiRequestMode: _apiRequestMode,
+          cffiUrl: _cffiUrl,
+          cffiApiKey: _cffiApiKey,
+        ),
       );
-      // 一页都没解析出用户说明响应结构变了，交给调用方回退到 V1。
-      return newFollowerIds.isNotEmpty;
-    } catch (e) {
-      _log('GQL followers fetch failed: $e');
-      return newFollowerIds.isNotEmpty;
-    }
+      for (final userJson in result.users) {
+        final userId =
+            userJson['result']?['rest_id']?.toString() ??
+            userJson['result']?['id']?.toString();
+        if (userId != null) {
+          newFollowerIds.add(userId);
+          newUsers[userId] = TwitterUser.fromGraphQL(userJson, currentRunId);
+        }
+      }
+      nextCursor = result.nextCursor;
+      page++;
+      _onProgress?.call(
+        SyncProgress(
+          stage: SyncStage.fetchingNetwork,
+          step: SyncStep.fetchingFollowers,
+          completedItems: newFollowerIds.length,
+          totalItems: followersTotal,
+          currentBatch: page,
+        ),
+      );
+      _log(
+        "Fetched ${result.users.length} followers, next cursor: $nextCursor",
+      );
+      if (result.users.isEmpty && (nextCursor == null || nextCursor.isEmpty)) {
+        break;
+      }
+    } while (nextCursor != null &&
+        nextCursor.isNotEmpty &&
+        !nextCursor.startsWith('0|'));
+    _log(
+      "Finished fetching followers. Total unique users so far: ${newUsers.length}",
+    );
   }
 
-  Future<void> _fetchFollowersViaV1(
+  /// V1 优先拉取 followers；仅第 1 页失败或为空时返回 false 允许回退 GQL。
+  Future<bool> _fetchFollowersViaV1(
     Set<String> newFollowerIds,
     Map<String, TwitterUser> newUsers,
     String currentRunId,
@@ -294,56 +288,60 @@ class NetworkDataFetcher {
   ) async {
     String? nextFollowerCursor;
     var followerPage = 0;
-    do {
-      await _checkPauseCallback();
-      final followerResult = await _apiServiceV1.getFollowers(
-        _ownerId,
-        _ownerCookie,
-        cursor: nextFollowerCursor,
-        apiRequestMode: _apiRequestMode,
-        cffiUrl: _cffiUrl,
-        cffiApiKey: _cffiApiKey,
-      );
-      for (var userJson in followerResult.users) {
-        final userId =
-            userJson['id_str'] as String? ?? userJson['id']?.toString();
-        if (userId != null) {
-          newFollowerIds.add(userId);
-          newUsers[userId] = TwitterUser.fromV1(userJson, currentRunId);
+    try {
+      do {
+        await _checkPauseCallback();
+        final followerResult = await _retryAfterRateLimit(
+          () => _apiServiceV1.getFollowers(
+            _ownerId,
+            _ownerCookie,
+            cursor: nextFollowerCursor,
+            apiRequestMode: _apiRequestMode,
+            cffiUrl: _cffiUrl,
+            cffiApiKey: _cffiApiKey,
+          ),
+        );
+        for (var userJson in followerResult.users) {
+          final userId =
+              userJson['id_str'] as String? ?? userJson['id']?.toString();
+          if (userId != null) {
+            newFollowerIds.add(userId);
+            newUsers[userId] = TwitterUser.fromV1(userJson, currentRunId);
+          }
         }
-      }
-      nextFollowerCursor = followerResult.nextCursor;
-      followerPage++;
-      _onProgress?.call(
-        SyncProgress(
-          stage: SyncStage.fetchingNetwork,
-          step: SyncStep.fetchingFollowers,
-          completedItems: newFollowerIds.length,
-          totalItems: followersTotal,
-          currentBatch: followerPage,
-        ),
-      );
+        nextFollowerCursor = followerResult.nextCursor;
+        followerPage++;
+        _onProgress?.call(
+          SyncProgress(
+            stage: SyncStage.fetchingNetwork,
+            step: SyncStep.fetchingFollowers,
+            completedItems: newFollowerIds.length,
+            totalItems: followersTotal,
+            currentBatch: followerPage,
+          ),
+        );
+        _log(
+          "Fetched ${followerResult.users.length} followers, next cursor: $nextFollowerCursor",
+        );
+      } while (nextFollowerCursor != null &&
+          nextFollowerCursor != '0' &&
+          nextFollowerCursor.isNotEmpty);
       _log(
-        "Fetched ${followerResult.users.length} followers, next cursor: $nextFollowerCursor",
+        "Finished fetching followers. Total unique users so far: ${newUsers.length}",
       );
-    } while (nextFollowerCursor != null &&
-        nextFollowerCursor != '0' &&
-        nextFollowerCursor.isNotEmpty);
-    _log(
-      "Finished fetching followers. Total unique users so far: ${newUsers.length}",
-    );
-  }
-
-  Future<T> _retryAfterRateLimit<T>(Future<T> Function() request) async {
-    while (true) {
-      try {
-        return await request();
-      } on GraphQlRateLimitException catch (error) {
-        final resetAt = error.resetAt;
-        if (resetAt == null || _waitForRateLimit == null) rethrow;
-        _log('GQL rate limited. Waiting until $resetAt before retrying.');
-        await _waitForRateLimit(resetAt);
-      }
+      return newFollowerIds.isNotEmpty;
+    } catch (e) {
+      if (isUserStoppedError(e) || followerPage > 0) rethrow;
+      _log('V1 followers failed on first page, falling back to GQL: $e');
+      return false;
     }
   }
+
+  Future<T> _retryAfterRateLimit<T>(Future<T> Function() request) =>
+      retryWithRateLimitAndBackoff(
+        request,
+        checkPause: _checkPauseCallback,
+        log: _log,
+        waitForRateLimit: _waitForRateLimit,
+      );
 }

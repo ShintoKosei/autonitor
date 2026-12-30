@@ -645,7 +645,7 @@ class TwitterApiService {
 
     final variables = {
       "userId": userId,
-      "count": 50,
+      "count": 100,
       "includePromotedContent": false,
       "withGrokTranslatedBio": false,
       "cursor": cursor,
@@ -826,7 +826,7 @@ class TwitterApiService {
 
     final variables = {
       "userId": userId,
-      "count": 50,
+      "count": 100,
       "includePromotedContent": false,
       "withGrokTranslatedBio": false,
       "cursor": cursor,
