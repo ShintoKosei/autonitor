@@ -7,24 +7,36 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+# 同一分支上新的提交会取消还在跑的旧构建。
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # AGP 9.x / Gradle 9.9 需要 JDK 17+，用 21 与本地一致。
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
+          cache: gradle
 
+      # 与本地一致：Gradle 9.3.1+ / AGP 9.1.1+ 是 Flutter 3.50 的最低要求。
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.9'
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
 
@@ -59,12 +71,13 @@ jobs:
           }
           EOF
 
-      - name: Build Android release APK
-        run: flutter build apk --release
+      # 分 ABI 构建：手机只需要 arm64-v8a，单个包比通用包小得多。R8 在 release 默认开启。
+      - name: Build Android release APKs (split per ABI)
+        run: flutter build apk --release --split-per-abi
 
-      - name: Upload APK artifact
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: autonitor-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: autonitor-release-apks
+          path: build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
