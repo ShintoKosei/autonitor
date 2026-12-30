@@ -40,6 +40,20 @@ jobs:
           channel: stable
           cache: true
 
+      # 内置网络库 net-rust：为三个 Android ABI 交叉编译（NDK 由 runner 自带，ANDROID_NDK_HOME）。
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: net-rust
+
+      - name: Test native network library
+        run: cargo test --manifest-path net-rust/Cargo.toml
+
       - name: Install dependencies
         run: flutter pub get
 

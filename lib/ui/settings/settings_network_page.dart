@@ -64,7 +64,11 @@ Widget _buildNetworkSection(
         icon: Icons.code_outlined,
         currentValue: settings.apiRequestMode,
         helpText: "",
-        options: {"dio": "dio", "curl_cffi": "curl_cffi"},
+        options: {
+          "dio": "dio",
+          "native": "native (built-in)",
+          "curl_cffi": "curl_cffi (remote)",
+        },
         onChanged: (newValue) {
           if (newValue == null) return;
           ref.read(settingsProvider.notifier).updateApiRequestMode(newValue);

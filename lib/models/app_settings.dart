@@ -199,10 +199,14 @@ class AppSettings {
     );
   }
 
-  /// Expert and Fastest are proxy-backed curl_cffi plans.  A remembered plan
+  /// 内置 Rust 传输（native）和远程 curl_cffi 代理都能伪装浏览器 TLS 指纹。
+  bool get usesBrowserFingerprint =>
+      apiRequestMode == 'curl_cffi' || apiRequestMode == 'native';
+
+  /// Expert and Fastest need a browser-fingerprint transport (native or curl_cffi).  A remembered plan
   /// becomes Fast as soon as the current HTTP setting can no longer run it.
   SyncFetchMode get effectiveSyncFetchMode {
-    if (syncFetchMode != SyncFetchMode.fast && apiRequestMode != 'curl_cffi') {
+    if (syncFetchMode != SyncFetchMode.fast && !usesBrowserFingerprint) {
       return SyncFetchMode.fast;
     }
     return syncFetchMode;

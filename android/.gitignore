@@ -12,3 +12,6 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# built by :app:buildRustNet
+app/src/main/jniLibs/

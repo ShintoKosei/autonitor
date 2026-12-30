@@ -91,3 +91,6 @@ app.*.map.json
 
 # Web
 /web/icons/
+
+# Rust build output
+/net-rust/target/

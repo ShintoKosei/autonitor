@@ -105,7 +105,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       context: context,
       builder: (dialogContext) {
         var selectedMode = settings.effectiveSyncFetchMode;
-        final usesCurlCffi = settings.apiRequestMode == 'curl_cffi';
+        final usesCurlCffi = settings.usesBrowserFingerprint;
         return StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
             title: Text(l10n.sync_mode_title),

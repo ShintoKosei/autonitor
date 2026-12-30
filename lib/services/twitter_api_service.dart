@@ -1,3 +1,4 @@
+import 'package:autonitor/services/native_http.dart';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -95,6 +96,29 @@ class TwitterApiService {
     String? cffiUrl,
     String? cffiApiKey,
   }) async {
+    if (apiRequestMode == 'native') {
+      final targetUrl = Uri.parse(endpoint)
+          .replace(
+            queryParameters: queryParameters.map(
+              (k, v) => MapEntry(k, v.toString()),
+            ),
+          )
+          .toString();
+      final response = await NativeHttp.get(targetUrl, headers);
+      if (response.statusCode == 429) {
+        // 内置传输能直接读到响应头，不需要像 FastAPI 代理那样再请求一次。
+        final resetSeconds = int.tryParse(
+          response.headers.value('x-rate-limit-reset') ?? '',
+        );
+        throw GraphQlRateLimitException(
+          endpoint: endpoint,
+          resetAt: resetSeconds == null
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch(resetSeconds * 1000),
+        );
+      }
+      return response;
+    }
     if (apiRequestMode == 'curl_cffi') {
       if (cffiUrl == null ||
           cffiApiKey == null ||

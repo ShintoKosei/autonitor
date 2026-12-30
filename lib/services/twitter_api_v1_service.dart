@@ -1,3 +1,4 @@
+import 'package:autonitor/services/native_http.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
@@ -58,6 +59,16 @@ class TwitterApiV1Service {
     String? cffiUrl,
     String? cffiApiKey,
   }) async {
+    if (apiRequestMode == 'native') {
+      final targetUrl = Uri.parse(endpoint)
+          .replace(
+            queryParameters: queryParameters.map(
+              (k, v) => MapEntry(k, v.toString()),
+            ),
+          )
+          .toString();
+      return NativeHttp.get(targetUrl, headers);
+    }
     if (apiRequestMode == 'curl_cffi') {
       if (cffiUrl == null ||
           cffiApiKey == null ||

@@ -1,0 +1,29 @@
+[package]
+name = "autonitor_net"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Chrome-fingerprinted HTTP transport for Autonitor (replaces the curl_cffi FastAPI proxy)"
+
+[lib]
+name = "autonitor_net"
+crate-type = ["cdylib"]
+
+# 只带传输层需要的东西：没有 SQLite / JNI / zip / chrono / cookies / socks。
+[dependencies]
+base64 = "0.23"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "http2", "gzip"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread"] }
+webpki-roots = "1.0"
+
+# 体积优先：这个库只做网络 I/O，CPU 不是瓶颈。
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
