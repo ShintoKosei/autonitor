@@ -17,6 +17,7 @@ const Set<String> kCumulativeChangeTypes = {
   'normal_unfollowed',
   'mutual_unfollowed',
   'oneway_unfollowed',
+  'self_unfollowed',
   'temporarily_restricted',
   'suspended',
   'deactivated',
@@ -164,10 +165,29 @@ class AppDatabase extends _$AppDatabase {
   // 数据库迁移
   @override
   // [Upgraded] Upgrade to version 3 to include indices
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
+
+  /// 全新安装只走 onCreate，之前的索引只在 onUpgrade 里建，导致新库完全没有索引。
+  static const List<String> _indexStatements = [
+    'CREATE INDEX IF NOT EXISTS idx_follower_sort ON follow_users (owner_id, is_follower, follower_sort)',
+    'CREATE INDEX IF NOT EXISTS idx_following_sort ON follow_users (owner_id, is_following, following_sort)',
+    'CREATE INDEX IF NOT EXISTS idx_fuh_user ON follow_users_history (owner_id, user_id, id)',
+    'CREATE INDEX IF NOT EXISTS idx_fuh_run ON follow_users_history (run_id)',
+    'CREATE INDEX IF NOT EXISTS idx_reports_owner_type ON change_reports (owner_id, change_type, user_id)',
+    'CREATE INDEX IF NOT EXISTS idx_reports_user ON change_reports (owner_id, user_id)',
+    'CREATE INDEX IF NOT EXISTS idx_sync_logs_owner ON sync_logs (owner_id, timestamp)',
+    'CREATE INDEX IF NOT EXISTS idx_sync_logs_run ON sync_logs (run_id)',
+    'CREATE INDEX IF NOT EXISTS idx_account_history_owner ON account_profile_history (owner_id, timestamp)',
+  ];
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (Migrator m) async {
+      await m.createAll();
+      for (final sql in _indexStatements) {
+        await customStatement(sql);
+      }
+    },
     onUpgrade: (Migrator m, int from, int to) async {
       if (from < 2) {
         await m.addColumn(followUsers, followUsers.followerSort);
@@ -195,6 +215,11 @@ class AppDatabase extends _$AppDatabase {
       if (from < 6) {
         // 清掉旧版本把 `unknown_error` 当成结论回填出来的「其它原因」行。
         await PurgeBackfilledUnknownReports.execute(this);
+      }
+      if (from < 7) {
+        for (final sql in _indexStatements) {
+          await customStatement(sql);
+        }
       }
     },
   );
@@ -359,7 +384,7 @@ FROM (
      ) AS f
 WHERE f.status IS NOT NULL
   AND f.status <> 'normal'
-  AND f.status IN ('normal_unfollowed', 'mutual_unfollowed', 'oneway_unfollowed',
+  AND f.status IN ('normal_unfollowed', 'mutual_unfollowed', 'oneway_unfollowed', 'self_unfollowed',
                    'temporarily_restricted', 'suspended', 'deactivated', 'recovered')
   AND NOT EXISTS (
         SELECT 1 FROM change_reports c

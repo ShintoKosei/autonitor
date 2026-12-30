@@ -53,6 +53,8 @@ String? classifyKeptRelationshipChange({
       oldStatus == 'normal_unfollowed' ||
       oldStatus == 'mutual_unfollowed' ||
       oldStatus == 'oneway_unfollowed' ||
+      oldStatus == 'self_unfollowed' ||
+      oldKeptStatus == 'self_unfollowed' ||
       oldKeptStatus == 'normal_unfollowed' ||
       oldKeptStatus == 'mutual_unfollowed' ||
       oldKeptStatus == 'oneway_unfollowed';
@@ -99,8 +101,9 @@ String classifyRemovedRelationshipChange({
   }
 
   if (wasFollower && wasFollowing) return 'mutual_unfollowed';
+  // normal_unfollowed = 对方取关了我；self_unfollowed = 我手动取关了对方。
   if (wasFollower) return 'normal_unfollowed';
-  if (wasFollowing) return 'normal_unfollowed';
+  if (wasFollowing) return 'self_unfollowed';
   if (apiStatus == kStatusNormal) return 'normal_unfollowed';
 
   // No historical relationship and no verdict: report it as unknown rather

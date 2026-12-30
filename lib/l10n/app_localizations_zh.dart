@@ -90,7 +90,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profile_updates => '个人资料更新';
 
   @override
-  String get normal_unfollowed => '普通取关';
+  String get normal_unfollowed => '对方取关';
+
+  @override
+  String get self_unfollowed => '我取关';
 
   @override
   String get be_followed_back => '被回关';
@@ -190,7 +193,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get log_exported => '日志已导出';
 
   @override
-  String log_export_failed(Object error) {
+  String log_export_failed(String error) {
     return '导出失败: $error';
   }
 
@@ -1027,7 +1030,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get profile_updates => '個人資料更新';
 
   @override
-  String get normal_unfollowed => '普通取跟';
+  String get normal_unfollowed => '對方取跟';
+
+  @override
+  String get self_unfollowed => '我取跟';
 
   @override
   String get be_followed_back => '被回跟';
@@ -1127,7 +1133,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get log_exported => '日誌已匯出';
 
   @override
-  String log_export_failed(Object error) {
+  String log_export_failed(String error) {
     return '匯出失敗: $error';
   }
 

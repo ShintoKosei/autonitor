@@ -108,9 +108,13 @@
   "@profile_updates": {
     "description": "Localized text for the profile_updates message."
   },
-  "normal_unfollowed": "Normal Unfollowed",
+  "normal_unfollowed": "Unfollowed You",
   "@normal_unfollowed": {
     "description": "Localized text for the normal_unfollowed message."
+  },
+  "self_unfollowed": "You Unfollowed",
+  "@self_unfollowed": {
+    "description": "Localized text for the self_unfollowed message."
   },
   "be_followed_back": "Be Followed Back",
   "@be_followed_back": {

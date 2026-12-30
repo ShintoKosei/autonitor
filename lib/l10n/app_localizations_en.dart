@@ -91,7 +91,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profile_updates => 'Profile Updates';
 
   @override
-  String get normal_unfollowed => 'Normal Unfollowed';
+  String get normal_unfollowed => 'Unfollowed You';
+
+  @override
+  String get self_unfollowed => 'You Unfollowed';
 
   @override
   String get be_followed_back => 'Be Followed Back';
@@ -191,7 +194,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get log_exported => 'Log exported';
 
   @override
-  String log_export_failed(Object error) {
+  String log_export_failed(String error) {
     return 'Export failed: $error';
   }
 

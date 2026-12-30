@@ -381,6 +381,13 @@ extension _HomePageWidgets on _HomePageState {
               ),
               _buildDetailListItem(
                 context,
+                'self_unfollowed',
+                Icons.person_off_outlined,
+                l10n.self_unfollowed,
+                cache.selfUnfollowedCount,
+              ),
+              _buildDetailListItem(
+                context,
                 'mutual_unfollowed',
                 Icons.group_off_rounded,
                 l10n.mutual_unfollowed,

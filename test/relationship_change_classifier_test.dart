@@ -93,6 +93,17 @@ void main() {
       );
     });
 
+    test('reports a following-only relationship as self_unfollowed', () {
+      expect(
+        classifyRemovedRelationshipChange(
+          apiStatus: 'normal',
+          wasFollower: false,
+          wasFollowing: true,
+        ),
+        'self_unfollowed',
+      );
+    });
+
     test('keeps the relationship verdict when the status lookup failed', () {
       expect(
         classifyRemovedRelationshipChange(

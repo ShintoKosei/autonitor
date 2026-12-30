@@ -13,6 +13,7 @@ class CacheData {
   final int unfollowedCount;
   final int mutualUnfollowedCount;
   final int singleUnfollowedCount;
+  final int selfUnfollowedCount;
   final int frozenCount;
   final int deactivatedCount;
   final int refollowedCount;
@@ -31,6 +32,7 @@ class CacheData {
     required this.unfollowedCount,
     required this.mutualUnfollowedCount,
     required this.singleUnfollowedCount,
+    this.selfUnfollowedCount = 0,
     required this.frozenCount,
     required this.deactivatedCount,
     required this.refollowedCount,
@@ -52,6 +54,7 @@ class CacheData {
       unfollowedCount: json['unfollowedCount'] ?? 0,
       mutualUnfollowedCount: json['mutualUnfollowedCount'] ?? 0,
       singleUnfollowedCount: json['singleUnfollowedCount'] ?? 0,
+      selfUnfollowedCount: json['selfUnfollowedCount'] ?? 0,
       frozenCount: json['frozenCount'] ?? 0,
       deactivatedCount: json['deactivatedCount'] ?? 0,
       refollowedCount: json['refollowedCount'] ?? 0,
@@ -75,6 +78,7 @@ class CacheData {
       'unfollowedCount': unfollowedCount,
       'mutualUnfollowedCount': mutualUnfollowedCount,
       'singleUnfollowedCount': singleUnfollowedCount,
+      'selfUnfollowedCount': selfUnfollowedCount,
       'frozenCount': frozenCount,
       'deactivatedCount': deactivatedCount,
       'refollowedCount': refollowedCount,

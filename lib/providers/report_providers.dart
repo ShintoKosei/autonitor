@@ -1,5 +1,5 @@
 // lib/providers/report_providers.dart
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' as drift;
 import '../models/cache_data.dart';
@@ -88,6 +88,7 @@ final cacheProvider = FutureProvider.autoDispose<CacheData?>((ref) async {
       unfollowedCount: categoryCounts['normal_unfollowed'] ?? 0,
       mutualUnfollowedCount: categoryCounts['mutual_unfollowed'] ?? 0,
       singleUnfollowedCount: categoryCounts['oneway_unfollowed'] ?? 0,
+      selfUnfollowedCount: categoryCounts['self_unfollowed'] ?? 0,
       frozenCount: categoryCounts['suspended'] ?? 0,
       deactivatedCount: categoryCounts['deactivated'] ?? 0,
       refollowedCount: categoryCounts['be_followed_back'] ?? 0,

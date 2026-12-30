@@ -3,7 +3,7 @@ import 'package:autonitor/models/twitter_user.dart';
 import 'package:autonitor/ui/components/user_avatar.dart';
 import 'package:autonitor/ui/components/profile_change_card.dart';
 import 'package:autonitor/repositories/analysis_report_repository.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:autonitor/ui/subpages/user/profile/user_detail_page.dart';
@@ -432,6 +432,8 @@ class _UserListPageState extends ConsumerState<UserListPage> {
         return l10n.mutual_unfollowed;
       case 'oneway_unfollowed':
         return l10n.oneway_unfollowed;
+      case 'self_unfollowed':
+        return l10n.self_unfollowed;
       case 'temporarily_restricted':
         return l10n.temporarily_restricted;
       case 'suspended':
