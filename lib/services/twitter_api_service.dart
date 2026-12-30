@@ -626,7 +626,7 @@ class TwitterApiService {
     "withDisallowedReplyControls": false,
   };
 
-  Future<Map<String, dynamic>> getFollowers(
+  Future<UserListResultGql> getFollowers(
     String userId,
     String cookie,
     String? transactionId,
@@ -696,13 +696,20 @@ class TwitterApiService {
 
       if (response.statusCode == 200 && response.data != null) {
         logger.d("Response data: ${_previewResponse(response.data)}");
-        return response.data as Map<String, dynamic>;
+        return _parseUserListResponse(
+          response.data as Map<String, dynamic>,
+          'getFollowers',
+        );
       } else {
-        throw Exception(
-          'Failed to fetch user information: Status ${response.statusCode}',
+        throw GraphQlHttpException(
+          endpoint: url,
+          statusCode: response.statusCode,
+          body: response.data,
         );
       }
     } on GraphQlRateLimitException {
+      rethrow;
+    } on GraphQlHttpException {
       rethrow;
     } on DioException catch (e, s) {
       logger.e(
@@ -713,8 +720,91 @@ class TwitterApiService {
       throw Exception('Network request failed: ${e.message}');
     } catch (e, s) {
       logger.e("Unknown error on getFollowers", error: e, stackTrace: s);
-      throw Exception('An unknown error occurred.');
+      throw Exception('getFollowers failed: $e');
     }
+  }
+
+  /// Parses a `Followers` / `Following` GraphQL response into user entries.
+  ///
+  /// X has served three shapes for these timelines over time: a direct
+  /// `data.users` list, `timeline.timeline.instructions` and
+  /// `timeline_v2.timeline.instructions`. Keeping the parsing in one place
+  /// means both directions survive the next shape change together.
+  UserListResultGql _parseUserListResponse(
+    Map<String, dynamic> data,
+    String label,
+  ) {
+    final directUsers = data['data']?['users'];
+    if (directUsers is List) {
+      final users = directUsers
+          .whereType<Map>()
+          .where((user) => user['result'] is Map)
+          .map((user) => Map<String, dynamic>.from(user))
+          .toList();
+      logger.d('$label: Parsed ${users.length} direct users.');
+      return UserListResultGql(users: users, nextCursor: null);
+    }
+
+    final dynamic userResult = data['data']?['user']?['result'];
+    final List<dynamic>? instructions =
+        (userResult?['timeline']?['timeline']?['instructions'] ??
+                userResult?['timeline']?['instructions'] ??
+                userResult?['timeline_v2']?['timeline']?['instructions'])
+            as List<dynamic>?;
+
+    if (instructions == null) {
+      logger.w("$label: Could not find 'instructions' array in response.");
+      return UserListResultGql(users: [], nextCursor: null);
+    }
+
+    final Map<String, dynamic>? addEntriesInstruction = instructions
+        .firstWhere(
+          (inst) =>
+              inst is Map<String, dynamic> &&
+              inst['type'] == 'TimelineAddEntries',
+          orElse: () => null,
+        );
+
+    if (addEntriesInstruction == null) {
+      logger.w("$label: Could not find 'TimelineAddEntries' instruction.");
+      return UserListResultGql(users: [], nextCursor: null);
+    }
+
+    final List<dynamic>? entries =
+        addEntriesInstruction['entries'] as List<dynamic>?;
+
+    if (entries == null || entries.isEmpty) {
+      logger.w("$label: 'TimelineAddEntries' instruction has no 'entries'.");
+      return UserListResultGql(users: [], nextCursor: null);
+    }
+
+    final dynamic nextCursorValue = (entries.lastWhere(
+      (e) =>
+          e is Map<String, dynamic> &&
+          e['content']?['entryType'] == 'TimelineTimelineCursor' &&
+          e['content']?['cursorType'] == 'Bottom',
+      orElse: () => null,
+    ))?['content']?['value'];
+
+    final List<Map<String, dynamic>> usersMapList = entries
+        .where(
+          (e) =>
+              e is Map<String, dynamic> &&
+              e['content']?['entryType'] == 'TimelineTimelineItem' &&
+              e['content']?['itemContent']?['itemType'] == 'TimelineUser' &&
+              e['content']?['itemContent']?['user_results'] != null,
+        )
+        .map<Map<String, dynamic>>(
+          (e) =>
+              e['content']['itemContent']['user_results'] as Map<String, dynamic>,
+        )
+        .toList();
+
+    final String? nextCursor = nextCursorValue?.toString();
+    logger.d(
+      "$label: Parsed ${usersMapList.length} users, nextCursor: $nextCursor",
+    );
+    return UserListResultGql(users: usersMapList, nextCursor: nextCursor);
   }
 
   Future<UserListResultGql> getFollowing(
@@ -787,94 +877,20 @@ class TwitterApiService {
 
       if (response.statusCode == 200 && response.data != null) {
         logger.d("Response data: ${_previewResponse(response.data)}");
-        final Map<String, dynamic> data = response.data;
-
-        // X may return a direct list instead of the historical timeline
-        // instructions response shape.
-        final directUsers = data['data']?['users'];
-        if (directUsers is List) {
-          final users = directUsers
-              .whereType<Map>()
-              .where((user) => user['result'] is Map)
-              .map((user) => Map<String, dynamic>.from(user))
-              .toList();
-          logger.d('getFollowing: Parsed ${users.length} direct users.');
-          return UserListResultGql(users: users, nextCursor: null);
-        }
-
-        final dynamic userResult = data['data']?['user']?['result'];
-        final List<dynamic>? instructions =
-            (userResult?['timeline']?['timeline']?['instructions'] ??
-                    userResult?['timeline']?['instructions'] ??
-                    userResult?['timeline_v2']?['timeline']?['instructions'])
-                as List<dynamic>?;
-
-        if (instructions == null) {
-          logger.w(
-            "getFollowing: Could not find 'instructions' array in response.",
-          );
-          return UserListResultGql(users: [], nextCursor: null);
-        }
-
-        final Map<String, dynamic>? addEntriesInstruction = instructions
-            .firstWhere(
-              (inst) =>
-                  inst is Map<String, dynamic> &&
-                  inst['type'] == 'TimelineAddEntries',
-              orElse: () => null,
-            );
-
-        if (addEntriesInstruction == null) {
-          logger.w(
-            "getFollowing: Could not find 'TimelineAddEntries' instruction.",
-          );
-          return UserListResultGql(users: [], nextCursor: null);
-        }
-
-        final List<dynamic>? entries =
-            addEntriesInstruction['entries'] as List<dynamic>?;
-
-        if (entries == null || entries.isEmpty) {
-          logger.w(
-            "getFollowing: 'TimelineAddEntries' instruction has no 'entries'.",
-          );
-          return UserListResultGql(users: [], nextCursor: null);
-        }
-
-        final dynamic nextCursorValue = (entries.lastWhere(
-          (e) =>
-              e is Map<String, dynamic> &&
-              e['content']?['entryType'] == 'TimelineTimelineCursor' &&
-              e['content']?['cursorType'] == 'Bottom',
-          orElse: () => null,
-        ))?['content']?['value'];
-
-        final List<Map<String, dynamic>> usersMapList = entries
-            .where(
-              (e) =>
-                  e is Map<String, dynamic> &&
-                  e['content']?['entryType'] == 'TimelineTimelineItem' &&
-                  e['content']?['itemContent']?['itemType'] == 'TimelineUser' &&
-                  e['content']?['itemContent']?['user_results'] != null,
-            )
-            .map<Map<String, dynamic>>(
-              (e) =>
-                  e['content']['itemContent']['user_results']
-                      as Map<String, dynamic>,
-            )
-            .toList();
-
-        final String? nextCursor = nextCursorValue?.toString();
-        logger.d(
-          "getFollowing: Parsed ${usersMapList.length} users, nextCursor: $nextCursor",
+        return _parseUserListResponse(
+          response.data as Map<String, dynamic>,
+          'getFollowing',
         );
-        return UserListResultGql(users: usersMapList, nextCursor: nextCursor);
       } else {
-        throw Exception(
-          'Failed to fetch user information: Status ${response.statusCode}, Data: ${response.data}',
+        throw GraphQlHttpException(
+          endpoint: url,
+          statusCode: response.statusCode,
+          body: response.data,
         );
       }
     } on GraphQlRateLimitException {
+      rethrow;
+    } on GraphQlHttpException {
       rethrow;
     } on DioException catch (e, s) {
       logger.e(
@@ -885,7 +901,7 @@ class TwitterApiService {
       throw Exception('Network request failed: ${e.message}');
     } catch (e, s) {
       logger.e("Unknown error on getFollowing", error: e, stackTrace: s);
-      throw Exception('An unknown error occurred.');
+      throw Exception('getFollowing failed: $e');
     }
   }
 }

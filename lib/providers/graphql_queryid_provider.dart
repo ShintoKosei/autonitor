@@ -23,8 +23,10 @@ Map<String, String> _getDefaultQueryIds() {
     'UsersByRestIds': 'ubfbnAM4qTlMTOYleYhXSg',
     'UserByScreenName': 'AMIBMjtxEEATh4z8V9GtRg',
     'UsersByScreenNames': 'cACg_kWQkzNQ74lcK5rksQ',
-    'Followers': 'Xe3y9_ndZ9-RtWz8zd_wpg',
-    'Following': 'eDqlbOS46zda8jDT8dEQ_Q',
+    // 2026-12 X 重新部署前端后这两个 operation 的 queryId 变更，
+    // 内置默认值同步更新，避免文档刷新失败时仍用旧 ID 打 404。
+    'Followers': 'RE3xM4v1QcKYtlhEEcEuig',
+    'Following': '28TzLNUpOoduwH1w8n3vlw',
   };
 }
 
@@ -168,8 +170,22 @@ class GqlQueryIdNotifier extends StateNotifier<GqlQueryIdState> {
         result[opName] = defaults[opName]!;
       }
     }
+    // 旧版本持久化下来的 queryId 可能已经失效：如果文档刷新失败，用户会一直
+    // 拿着旧 ID 打 404。这里把已知作废的 ID 直接换成本次内置的新值。
+    result.forEach((opName, queryId) {
+      final replacement = _staleQueryIdReplacements[queryId];
+      if (replacement != null && defaults[opName] == replacement) {
+        result[opName] = replacement;
+      }
+    });
     return result;
   }
+
+  /// 已知作废的 queryId → 当前有效值。
+  static const Map<String, String> _staleQueryIdReplacements = {
+    'Xe3y9_ndZ9-RtWz8zd_wpg': 'RE3xM4v1QcKYtlhEEcEuig', // Followers
+    'eDqlbOS46zda8jDT8dEQ_Q': '28TzLNUpOoduwH1w8n3vlw', // Following
+  };
 
   // 用户点击 Refresh 按钮时调用
   Future<void> loadApiData(BuildContext context) async {

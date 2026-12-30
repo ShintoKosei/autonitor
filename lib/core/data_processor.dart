@@ -193,9 +193,10 @@ class DataProcessor {
       if (refreshed) {
         _log("Refreshed latest GQL Query IDs from API document.");
       } else {
-        _ref
-            .read(gqlQueryIdProvider.notifier)
-            .getCurrentQueryIdForDisplay('Following');
+        _log(
+          "WARNING: could not refresh GQL Query IDs from API document; "
+          "using cached/default IDs.",
+        );
       }
     } catch (e) {
       _log("Error ensuring GQL Query IDs are loaded: $e");
