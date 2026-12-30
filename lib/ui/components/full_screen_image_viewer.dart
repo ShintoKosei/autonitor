@@ -202,7 +202,6 @@ class _FullScreenImageViewerState extends State<FullScreenImageViewer> {
       // 调用 FilePicker saveFile，全平台统一
       final outputFile = await FilePicker.saveFile(
         fileName: fileName,
-        type: FileType.image,
         bytes: bytes, // 必须提供
       );
 

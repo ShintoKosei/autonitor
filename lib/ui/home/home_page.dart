@@ -101,6 +101,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       );
       return;
     }
+    if (!mounted) return;
     final selected = await showDialog<SyncFetchMode>(
       context: context,
       builder: (dialogContext) {

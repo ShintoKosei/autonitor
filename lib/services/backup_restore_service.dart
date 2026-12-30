@@ -387,7 +387,7 @@ class BackupRestoreService {
     try {
       final sourceFile = File(p.join(temporaryDirectory.path, 'backup.zip'));
       await sourceFile.writeAsBytes(bytes, flush: true);
-      return restoreFullBackupFromFile(sourceFile);
+      return await restoreFullBackupFromFile(sourceFile);
     } finally {
       if (await temporaryDirectory.exists()) {
         await temporaryDirectory.delete(recursive: true);

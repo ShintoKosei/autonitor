@@ -176,8 +176,6 @@ class LogViewerPage extends ConsumerWidget {
     if (!Platform.isAndroid) {
       final saved = await FilePicker.saveFile(
         fileName: fileName,
-        type: FileType.custom,
-        allowedExtensions: const ['log'],
         bytes: bytes,
       );
       return saved?.toFilePath();

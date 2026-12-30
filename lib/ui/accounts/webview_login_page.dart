@@ -158,10 +158,10 @@ class _WebViewLoginPageState extends State<WebViewLoginPage> {
       ),
       body: InAppWebView(
         initialUrlRequest: URLRequest(url: WebUri.uri(_url)),
-        initialSettings: InAppWebViewSettings(
-          clearSessionCache: true,
-          clearCache: true,
-        ),
+        onWebViewCreated: (controller) async {
+          await CookieManager.instance().removeSessionCookies();
+          await InAppWebViewController.clearAllCache();
+        },
       ),
     );
   }

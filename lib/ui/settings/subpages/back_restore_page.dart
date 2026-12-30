@@ -125,8 +125,6 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     if (!Platform.isAndroid) {
       final saved = await FilePicker.saveFile(
         fileName: fileName,
-        type: FileType.custom,
-        allowedExtensions: [_backupExtension(kind)],
         bytes: bytes,
       );
       return saved?.toFilePath();
