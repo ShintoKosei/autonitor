@@ -15,11 +15,15 @@ class NetworkFetchResult {
   final Map<String, TwitterUser> uniqueUsers;
   final Set<String> followerIds;
   final Set<String> followingIds;
+  final Set<String> workExperienceFallbackIds;
+  final Set<String> skippedEnrichmentIds;
 
   NetworkFetchResult({
     required this.uniqueUsers,
     required this.followerIds,
     required this.followingIds,
+    this.workExperienceFallbackIds = const {},
+    this.skippedEnrichmentIds = const {},
   });
 }
 

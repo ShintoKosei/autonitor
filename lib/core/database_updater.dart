@@ -265,14 +265,27 @@ _PrepareDataResult _prepareDatabaseData(_PrepareDataParams params) {
 
     // Fast and Fastest do not guarantee expert-only profile metadata for
     // every relationship. Keep previously collected values when absent; an
-    // Expert response may still deliberately clear or change them.
-    if (params.syncFetchMode != SyncFetchMode.expert &&
-        oldRel?.latestRawJson != null &&
+    // Expert response may still deliberately clear or change them (except for
+    // users that fell back to UsersByScreenNames after GetUserProfilesByIds
+    // hit its 50-req/15min limit).
+    if (oldRel?.latestRawJson != null &&
         params.networkData.uniqueUsers.containsKey(id)) {
       try {
-        newUser = newUser.retainUnavailableExpertFieldsFrom(
-          TwitterUser.fromJson(jsonDecode(oldRel!.latestRawJson!)),
-        );
+        final previous = TwitterUser.fromJson(jsonDecode(oldRel!.latestRawJson!));
+        if (params.syncFetchMode != SyncFetchMode.expert ||
+            params.networkData.skippedEnrichmentIds.contains(id)) {
+          newUser = newUser.retainUnavailableExpertFieldsFrom(previous);
+        } else if (params.networkData.workExperienceFallbackIds.contains(id)) {
+          if (newUser.workExperiences.isEmpty &&
+              previous.workExperiences.isNotEmpty) {
+            newUser = newUser.copyWith(
+              workExperiences: previous.workExperiences,
+            );
+          }
+          if (newUser.listedCount == 0 && previous.listedCount > 0) {
+            newUser = newUser.copyWith(listedCount: previous.listedCount);
+          }
+        }
       } catch (_) {
         // A malformed historical snapshot must never block a sync.
       }

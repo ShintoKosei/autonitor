@@ -1,26 +1,29 @@
+import 'dart:convert';
 import 'dart:math';
 import 'package:autonitor/providers/graphql_queryid_provider.dart';
 import 'package:autonitor/providers/x_client_transaction_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../services/database.dart' show FollowUser;
 import '../services/twitter_api_service.dart';
 import '../services/twitter_api_v1_service.dart';
 import '../models/twitter_user.dart';
 import '../models/sync_progress.dart';
 import '../utils/runid_generator.dart';
 import 'fetch_retry.dart';
+import 'network_data_fetcher.dart' show NetworkFetchResult;
 
 typedef LogCallback = void Function(String message);
 
-// Data class to hold the results of the network fetch
-class NetworkFetchResult {
-  final Map<String, TwitterUser> uniqueUsers;
-  final Set<String> followerIds;
-  final Set<String> followingIds;
+class EnrichmentPlan {
+  final List<String> highPriorityIds;
+  final List<String> rotationIds;
+  final Set<String> skippedIds;
 
-  NetworkFetchResult({
-    required this.uniqueUsers,
-    required this.followerIds,
-    required this.followingIds,
+  const EnrichmentPlan({
+    required this.highPriorityIds,
+    required this.rotationIds,
+    required this.skippedIds,
   });
 }
 
@@ -65,10 +68,78 @@ class NewNetworkDataFetcher {
        _onProgress = onProgress,
        _waitForRateLimit = waitForRateLimit;
 
+  static const int defaultEnrichTtlSeconds = 7 * 86400;
+
+  /// Pure planner deciding which users need GQL profile enrichment:
+  /// 1. `highPriorityIds`: new users or V1 core profile changed.
+  /// 2. `rotationIds`: unchanged users never enriched or older than TTL (oldest first).
+  /// 3. `skippedIds`: unchanged users enriched within TTL (reuse cached fields).
+  static EnrichmentPlan buildEnrichmentPlan({
+    required Map<String, TwitterUser> fetchedUsers,
+    required Map<String, FollowUser> oldRelationsMap,
+    required Map<String, int> enrichedAtSeconds,
+    required int nowSeconds,
+    int refreshTtlSeconds = defaultEnrichTtlSeconds,
+  }) {
+    final highPriorityIds = <String>[];
+    final rotationCandidates = <MapEntry<String, int>>[];
+    final skippedIds = <String>{};
+
+    bool v1FieldChanged(TwitterUser oldUser, TwitterUser v1User) {
+      String norm(String? s) => s?.trim() ?? '';
+      return norm(oldUser.name) != norm(v1User.name) ||
+          norm(oldUser.screenName) != norm(v1User.screenName) ||
+          norm(oldUser.bio) != norm(v1User.bio) ||
+          norm(oldUser.location) != norm(v1User.location) ||
+          norm(oldUser.link) != norm(v1User.link) ||
+          (oldUser.avatarUrl ?? '') != (v1User.avatarUrl ?? '') ||
+          (oldUser.bannerUrl ?? '') != (v1User.bannerUrl ?? '') ||
+          oldUser.isProtected != v1User.isProtected;
+    }
+
+    for (final entry in fetchedUsers.entries) {
+      final id = entry.key;
+      if (id.isEmpty) continue;
+      final oldRel = oldRelationsMap[id];
+      if (oldRel == null || oldRel.latestRawJson == null) {
+        highPriorityIds.add(id);
+        continue;
+      }
+      try {
+        final oldUser = TwitterUser.fromJson(
+          jsonDecode(oldRel.latestRawJson!) as Map<String, dynamic>,
+        );
+        if (v1FieldChanged(oldUser, entry.value)) {
+          highPriorityIds.add(id);
+          continue;
+        }
+      } catch (_) {
+        highPriorityIds.add(id);
+        continue;
+      }
+
+      final last = enrichedAtSeconds[id];
+      if (last == null || (nowSeconds - last) >= refreshTtlSeconds) {
+        rotationCandidates.add(MapEntry(id, last ?? 0));
+      } else {
+        skippedIds.add(id);
+      }
+    }
+
+    rotationCandidates.sort((a, b) => a.value.compareTo(b.value));
+    return EnrichmentPlan(
+      highPriorityIds: highPriorityIds,
+      rotationIds: rotationCandidates.map((e) => e.key).toList(),
+      skippedIds: skippedIds,
+    );
+  }
+
   Future<NetworkFetchResult> fetchAllNetworkData({
     int? followersTotal,
     int? followingTotal,
     bool enrichProfiles = true,
+    Map<String, FollowUser> oldRelationsMap = const {},
+    Future<void> Function()? ensureGqlReady,
   }) async {
     final Map<String, TwitterUser> newUsers = {};
     final Set<String> newFollowerIds = {};
@@ -142,73 +213,219 @@ class NewNetworkDataFetcher {
       );
     }
 
-    List<String> allRestIds = newUsers.keys
-        .where((id) => id.isNotEmpty)
-        .toList();
-    _log(
-      "Fetched users. Starting to fetch profiles for ${allRestIds.length} users...",
-    );
-    const int profileChunkSize = 100;
-    var profileBatch = 0;
-    Future<void> processBatch(int i) async {
-      int end = min(i + profileChunkSize, allRestIds.length);
-      List<String> batchIds = allRestIds.sublist(i, end);
-      List<String> batchNames = batchIds
-          .map((id) => newUsers[id]?.screenName ?? '')
-          .where((name) => name.isNotEmpty)
-          .toList();
-      _log(
-        'Prepared batch of ${batchIds.length} user IDs (indices $i..${end - 1}).',
-      );
-      await _checkPauseCallback();
-      List? usersData;
+    await ensureGqlReady?.call();
+
+    final prefsKey = 'profile_enriched_at_v1_$_ownerId';
+    final prefs = await SharedPreferences.getInstance();
+    final Map<String, int> enrichedAt = {};
+    final rawEnriched = prefs.getString(prefsKey);
+    if (rawEnriched != null && rawEnriched.isNotEmpty) {
       try {
-        const queryId = 'OzdQ891uBS8RAfTfBM6c8w';
+        final decoded = jsonDecode(rawEnriched) as Map;
+        for (final e in decoded.entries) {
+          final ts = int.tryParse(e.value?.toString() ?? '');
+          if (ts != null) enrichedAt[e.key.toString()] = ts;
+        }
+      } catch (_) {}
+    }
+
+    final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final plan = buildEnrichmentPlan(
+      fetchedUsers: newUsers,
+      oldRelationsMap: oldRelationsMap,
+      enrichedAtSeconds: enrichedAt,
+      nowSeconds: nowSeconds,
+    );
+    final toEnrichIds = <String>[
+      ...plan.highPriorityIds,
+      ...plan.rotationIds,
+    ];
+    _log(
+      'Enrichment plan: ${plan.highPriorityIds.length} priority (new/changed), '
+      '${plan.rotationIds.length} rotation (stale/never), '
+      '${plan.skippedIds.length} skipped (fresh within 7d).',
+    );
+
+    if (toEnrichIds.isEmpty) {
+      return NetworkFetchResult(
+        uniqueUsers: newUsers,
+        followerIds: newFollowerIds,
+        followingIds: newFollowingIds,
+        skippedEnrichmentIds: plan.skippedIds,
+      );
+    }
+
+    void mergeProfile(
+      TwitterUser user, {
+      required bool markEnriched,
+    }) {
+      final prev = newUsers[user.restId];
+      newUsers[user.restId] = prev == null
+          ? user
+          : user.copyWith(
+              listedCount:
+                  user.listedCount == 0 && prev.listedCount > 0
+                      ? prev.listedCount
+                      : user.listedCount,
+              favouritesCount:
+                  user.favouritesCount == 0 && prev.favouritesCount > 0
+                      ? prev.favouritesCount
+                      : user.favouritesCount,
+              mediaCount:
+                  user.mediaCount == 0 && prev.mediaCount > 0
+                      ? prev.mediaCount
+                      : user.mediaCount,
+              joinedTime:
+                  prev.joinedTime != null && prev.joinedTime!.isNotEmpty
+                      ? prev.joinedTime
+                      : user.joinedTime,
+              workExperiences:
+                  user.workExperiences.isEmpty &&
+                          prev.workExperiences.isNotEmpty
+                      ? prev.workExperiences
+                      : user.workExperiences,
+            );
+      if (markEnriched) {
+        enrichedAt[user.restId] = nowSeconds;
+      }
+    }
+
+    // Phase 1: GetUserProfilesByIds (100 IDs/batch, X hard limit 50 req/15min).
+    // Stop cleanly when remaining <= 2 or on 429 and hand remaining IDs to Phase 2.
+    const int idsChunkSize = 100;
+    bool profilesByIdsRateLimited = false;
+    final List<String> fallbackIds = [];
+    var profileBatch = 0;
+    var processedCount = 0;
+
+    Future<void> runProfilesByIdsBatch(List<String> batchIds) async {
+      await _checkPauseCallback();
+      const queryId = 'OzdQ891uBS8RAfTfBM6c8w';
+      try {
         final transactionId = await _ref
             .read(transactionIdProvider.notifier)
             .generate(
               method: "GET",
-              url:
-                  "https://api.x.com/graphql/$queryId/GetUserProfilesByIds",
+              url: "https://api.x.com/graphql/$queryId/GetUserProfilesByIds",
             );
-        final profiles = await _retryAfterRateLimit(
-          () => _apiServiceGql.getUserProfilesByIds(
-            batchIds,
-            _ownerCookie,
-            transactionId,
-            queryId: queryId,
-            apiRequestMode: _apiRequestMode,
-            cffiUrl: _cffiUrl,
-            cffiApiKey: _cffiApiKey,
-          ),
+        final profiles = await _apiServiceGql.getUserProfilesByIds(
+          batchIds,
+          _ownerCookie,
+          transactionId,
+          queryId: queryId,
+          apiRequestMode: _apiRequestMode,
+          cffiUrl: _cffiUrl,
+          cffiApiKey: _cffiApiKey,
         );
         final list = profiles['data']?['user_results_by_rest_ids'];
-        if (list is List) {
-          usersData = list;
-        } else {
+        if (list is! List) {
           _log(
-            'GetUserProfilesByIds returned unexpected shape; falling back to UsersByScreenNames.',
+            'GetUserProfilesByIds returned unexpected shape; queuing ${batchIds.length} IDs for UsersByScreenNames.',
+          );
+          fallbackIds.addAll(batchIds);
+          return;
+        }
+        var convertedCount = 0;
+        var skippedCount = 0;
+        for (final profileJson in list) {
+          if (profileJson is! Map) {
+            skippedCount++;
+            continue;
+          }
+          final user = TwitterUser.fromGraphQLUsersByScreenNames(
+            Map<String, dynamic>.from(profileJson),
+            currentRunId,
+          );
+          if (user.restId.isEmpty) {
+            skippedCount++;
+            continue;
+          }
+          mergeProfile(user, markEnriched: true);
+          convertedCount++;
+        }
+        profileBatch++;
+        processedCount += batchIds.length;
+        _log(
+          'GetUserProfilesByIds converted $convertedCount'
+          '${skippedCount > 0 ? ' (skipped $skippedCount)' : ''}'
+          ' in batch $profileBatch (remaining quota: ${_apiServiceGql.lastProfilesByIdsRemaining ?? "?"}).',
+        );
+        _onProgress?.call(
+          SyncProgress(
+            stage: SyncStage.fetchingNetwork,
+            step: SyncStep.enrichingProfiles,
+            completedItems: processedCount,
+            totalItems: toEnrichIds.length,
+            currentBatch: profileBatch,
+          ),
+        );
+      } on GraphQlRateLimitException {
+        if (!profilesByIdsRateLimited) {
+          profilesByIdsRateLimited = true;
+          _log(
+            'GetUserProfilesByIds hit rate limit; switching remaining batches to UsersByScreenNames.',
           );
         }
-      } on GraphQlRateLimitException {
-        rethrow;
+        fallbackIds.addAll(batchIds);
       } catch (e) {
         if (isUserStoppedError(e)) rethrow;
         _log(
-          'GetUserProfilesByIds failed ($e); falling back to UsersByScreenNames.',
+          'GetUserProfilesByIds batch failed ($e); queuing ${batchIds.length} IDs for UsersByScreenNames.',
         );
+        fallbackIds.addAll(batchIds);
       }
+    }
 
-      if (usersData == null && batchNames.isNotEmpty) {
-        final gqlNotifier = _ref.read(gqlQueryIdProvider.notifier);
-        final usersByScreenNamesQueryId = gqlNotifier
-            .getCurrentQueryIdForDisplay('UsersByScreenNames');
-        final usersByScreenNamesFeatures = gqlNotifier.getFeatureSwitches(
-          'UsersByScreenNames',
-        );
-        final usersByScreenNamesToggles = gqlNotifier.getFieldToggles(
-          'UsersByScreenNames',
-        );
+    int cursor = 0;
+    while (cursor < toEnrichIds.length) {
+      final remaining = _apiServiceGql.lastProfilesByIdsRemaining;
+      if (profilesByIdsRateLimited || (remaining != null && remaining <= 2)) {
+        if (!profilesByIdsRateLimited) {
+          _log(
+            'GetUserProfilesByIds quota low ($remaining left); switching ${toEnrichIds.length - cursor} users to UsersByScreenNames.',
+          );
+        }
+        fallbackIds.addAll(toEnrichIds.sublist(cursor));
+        break;
+      }
+      final concurrency = (remaining == null || remaining > 10) ? 2 : 1;
+      final wave = <List<String>>[];
+      for (int k = 0; k < concurrency && cursor < toEnrichIds.length; k++) {
+        final end = min(cursor + idsChunkSize, toEnrichIds.length);
+        wave.add(toEnrichIds.sublist(cursor, end));
+        cursor = end;
+      }
+      await Future.wait(wave.map(runProfilesByIdsBatch));
+      if (cursor < toEnrichIds.length && !profilesByIdsRateLimited) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    }
+
+    // Phase 2: UsersByScreenNames fallback bucket (150/batch, 2 concurrent).
+    final Set<String> workExperienceFallbackIds = fallbackIds.toSet();
+    if (fallbackIds.isNotEmpty) {
+      const int fallbackChunkSize = 150;
+      const int fallbackConcurrency = 2;
+      final gqlNotifier = _ref.read(gqlQueryIdProvider.notifier);
+      final usersByScreenNamesQueryId = gqlNotifier
+          .getCurrentQueryIdForDisplay('UsersByScreenNames');
+      final usersByScreenNamesFeatures = gqlNotifier.getFeatureSwitches(
+        'UsersByScreenNames',
+      );
+      final usersByScreenNamesToggles = gqlNotifier.getFieldToggles(
+        'UsersByScreenNames',
+      );
+
+      Future<void> runFallbackBatch(List<String> batchIds) async {
+        final batchNames = batchIds
+            .map((id) => newUsers[id]?.screenName ?? '')
+            .where((name) => name.isNotEmpty)
+            .toList();
+        if (batchNames.isEmpty) {
+          processedCount += batchIds.length;
+          return;
+        }
+        await _checkPauseCallback();
         final transactionId = await _ref
             .read(transactionIdProvider.notifier)
             .generate(
@@ -235,9 +452,7 @@ class NewNetworkDataFetcher {
           rethrow;
         } catch (e) {
           if (isUserStoppedError(e)) rethrow;
-          throw FormatException(
-            'GQL profile batch ${i ~/ profileChunkSize + 1} failed: $e',
-          );
+          throw FormatException('UsersByScreenNames fallback failed: $e');
         }
         final fallbackList = userProfiles?['data']?['users'];
         if (fallbackList is! List) {
@@ -245,94 +460,76 @@ class NewNetworkDataFetcher {
             'UsersByScreenNames response does not contain a user list.',
           );
         }
-        usersData = fallbackList;
-      }
-      if (usersData == null) return;
-
-      int convertedCount = 0;
-      int skippedCount = 0;
-      for (final profileJson in usersData) {
-        if (profileJson is! Map) {
-          skippedCount++;
-          continue;
+        var convertedCount = 0;
+        var skippedCount = 0;
+        for (final profileJson in fallbackList) {
+          if (profileJson is! Map) {
+            skippedCount++;
+            continue;
+          }
+          final user = TwitterUser.fromGraphQLUsersByScreenNames(
+            Map<String, dynamic>.from(profileJson),
+            currentRunId,
+          );
+          if (user.restId.isEmpty) {
+            skippedCount++;
+            continue;
+          }
+          mergeProfile(user, markEnriched: false);
+          convertedCount++;
         }
-
-        final user = TwitterUser.fromGraphQLUsersByScreenNames(
-          Map<String, dynamic>.from(profileJson),
-          currentRunId,
+        profileBatch++;
+        processedCount += batchIds.length;
+        _log(
+          'UsersByScreenNames fallback converted $convertedCount'
+          '${skippedCount > 0 ? ' (skipped $skippedCount)' : ''}'
+          ' in batch $profileBatch.',
         );
-        if (user.restId.isEmpty) {
-          skippedCount++;
-          continue;
+        _onProgress?.call(
+          SyncProgress(
+            stage: SyncStage.fetchingNetwork,
+            step: SyncStep.enrichingProfiles,
+            completedItems: processedCount,
+            totalItems: toEnrichIds.length,
+            currentBatch: profileBatch,
+          ),
+        );
+      }
+
+      for (
+        int i = 0;
+        i < fallbackIds.length;
+        i += fallbackChunkSize * fallbackConcurrency
+      ) {
+        await Future.wait([
+          for (int k = 0; k < fallbackConcurrency; k++)
+            if (i + k * fallbackChunkSize < fallbackIds.length)
+              runFallbackBatch(
+                fallbackIds.sublist(
+                  i + k * fallbackChunkSize,
+                  min(i + (k + 1) * fallbackChunkSize, fallbackIds.length),
+                ),
+              ),
+        ]);
+        if (i + fallbackChunkSize * fallbackConcurrency < fallbackIds.length) {
+          await Future<void>.delayed(const Duration(milliseconds: 250));
         }
-
-        final prev = newUsers[user.restId];
-        newUsers[user.restId] = prev == null
-            ? user
-            : user.copyWith(
-                listedCount:
-                    user.listedCount == 0 && prev.listedCount > 0
-                        ? prev.listedCount
-                        : user.listedCount,
-                favouritesCount:
-                    user.favouritesCount == 0 && prev.favouritesCount > 0
-                        ? prev.favouritesCount
-                        : user.favouritesCount,
-                mediaCount:
-                    user.mediaCount == 0 && prev.mediaCount > 0
-                        ? prev.mediaCount
-                        : user.mediaCount,
-                joinedTime:
-                    prev.joinedTime != null && prev.joinedTime!.isNotEmpty
-                        ? prev.joinedTime
-                        : user.joinedTime,
-                workExperiences:
-                    user.workExperiences.isEmpty &&
-                            prev.workExperiences.isNotEmpty
-                        ? prev.workExperiences
-                        : user.workExperiences,
-              );
-        convertedCount++;
-      }
-      _log(
-        'Converted $convertedCount user profiles'
-        '${skippedCount > 0 ? ' (skipped $skippedCount unavailable/empty entries)' : ''}'
-        ' in batch ${i ~/ profileChunkSize + 1}.',
-      );
-      profileBatch++;
-      _onProgress?.call(
-        SyncProgress(
-          stage: SyncStage.fetchingNetwork,
-          step: SyncStep.enrichingProfiles,
-          completedItems: end,
-          totalItems: allRestIds.length,
-          currentBatch: profileBatch,
-        ),
-      );
-    }
-
-    // 每批 100 个、同时发 2 批，组间歇 250ms，降低瞬时断连和 429 概率。
-    const int concurrentBatches = 2;
-    for (
-      int i = 0;
-      i < allRestIds.length;
-      i += profileChunkSize * concurrentBatches
-    ) {
-      await Future.wait([
-        for (int k = 0; k < concurrentBatches; k++)
-          if (i + k * profileChunkSize < allRestIds.length)
-            processBatch(i + k * profileChunkSize),
-      ]);
-      if (i + profileChunkSize * concurrentBatches <
-          allRestIds.length) {
-        await Future<void>.delayed(const Duration(milliseconds: 250));
       }
     }
+
+    // Prune timestamps for users no longer in the network and persist.
+    final pruned = <String, int>{
+      for (final id in newUsers.keys)
+        if (enrichedAt.containsKey(id)) id: enrichedAt[id]!,
+    };
+    await prefs.setString(prefsKey, jsonEncode(pruned));
 
     return NetworkFetchResult(
       uniqueUsers: newUsers,
       followerIds: newFollowerIds,
       followingIds: newFollowingIds,
+      workExperienceFallbackIds: workExperienceFallbackIds,
+      skippedEnrichmentIds: plan.skippedIds,
     );
   }
 

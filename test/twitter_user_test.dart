@@ -1,4 +1,7 @@
+import 'dart:convert';
+import 'package:autonitor/core/new_network_data_fetcher.dart';
 import 'package:autonitor/models/twitter_user.dart';
+import 'package:autonitor/services/database.dart' show FollowUser;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -99,5 +102,80 @@ void main() {
 
     expect(user.isVerified, isTrue);
     expect(user.joinedTime, '2026-08-26T17:37:45.650Z');
+  });
+
+  test('retainUnavailableExpertFieldsFrom preserves isVerified and pinnedTweetIdStr', () {
+    const previous = TwitterUser(
+      restId: '1',
+      screenName: 'a',
+      isVerified: true,
+      pinnedTweetIdStr: '999',
+      professionalCategory: 'Creator',
+      listedCount: 10,
+      workExperiences: [
+        {'title': 'Lead', 'company': 'X'},
+      ],
+    );
+    const incoming = TwitterUser(restId: '1', screenName: 'a');
+
+    final merged = incoming.retainUnavailableExpertFieldsFrom(previous);
+    expect(merged.isVerified, isTrue);
+    expect(merged.pinnedTweetIdStr, '999');
+    expect(merged.professionalCategory, 'Creator');
+    expect(merged.listedCount, 10);
+    expect(merged.workExperiences, equals(previous.workExperiences));
+  });
+
+  test('buildEnrichmentPlan prioritizes new/changed, orders stale oldest-first, skips fresh', () {
+    FollowUser oldRow(String id, TwitterUser u) => FollowUser(
+      ownerId: 'owner',
+      userId: id,
+      latestRawJson: jsonEncode(u.toJson()),
+      name: u.name,
+      screenName: u.screenName,
+      avatarUrl: u.avatarUrl,
+      bannerUrl: u.bannerUrl,
+      bio: u.bio,
+      isFollower: true,
+      isFollowing: false,
+    );
+
+    const now = 1000000;
+    const ttl = 7 * 86400;
+    const freshUser = TwitterUser(restId: 'fresh', screenName: 'fresh', name: 'Fresh');
+    const staleOldest = TwitterUser(restId: 'stale1', screenName: 's1', name: 'S1');
+    const staleNever = TwitterUser(restId: 'never', screenName: 'n1', name: 'N1');
+    const changedOld = TwitterUser(restId: 'changed', screenName: 'c1', name: 'Old');
+    const changedNew = TwitterUser(restId: 'changed', screenName: 'c1', name: 'New');
+    const brandNew = TwitterUser(restId: 'new', screenName: 'new', name: 'New');
+
+    final plan = NewNetworkDataFetcher.buildEnrichmentPlan(
+      fetchedUsers: {
+        'fresh': freshUser,
+        'stale1': staleOldest,
+        'never': staleNever,
+        'changed': changedNew,
+        'new': brandNew,
+      },
+      oldRelationsMap: {
+        'fresh': oldRow('fresh', freshUser),
+        'stale1': oldRow('stale1', staleOldest),
+        'never': oldRow('never', staleNever),
+        'changed': oldRow('changed', changedOld),
+      },
+      enrichedAtSeconds: {
+        'fresh': now - 60,
+        'stale1': now - ttl - 100,
+        'changed': now - 60,
+      },
+      nowSeconds: now,
+      refreshTtlSeconds: ttl,
+    );
+
+    expect(plan.highPriorityIds, containsAll(['new', 'changed']));
+    expect(plan.highPriorityIds, hasLength(2));
+    // Never-enriched (timestamp 0) must come before stale1.
+    expect(plan.rotationIds, equals(['never', 'stale1']));
+    expect(plan.skippedIds, equals({'fresh'}));
   });
 }

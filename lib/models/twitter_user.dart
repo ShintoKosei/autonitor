@@ -753,6 +753,24 @@ class TwitterUser {
     if (merged.workExperiences.isEmpty && previous.workExperiences.isNotEmpty) {
       merged = merged.copyWith(workExperiences: previous.workExperiences);
     }
+    if (merged.pinnedTweetIdStr == null && previous.pinnedTweetIdStr != null) {
+      merged = merged.copyWith(pinnedTweetIdStr: previous.pinnedTweetIdStr);
+    }
+    if (merged.parodyCommentaryFanLabel == null &&
+        previous.parodyCommentaryFanLabel != null) {
+      merged = merged.copyWith(
+        parodyCommentaryFanLabel: previous.parodyCommentaryFanLabel,
+      );
+    }
+    if (merged.automatedScreenName == null &&
+        previous.automatedScreenName != null) {
+      merged = merged.copyWith(
+        automatedScreenName: previous.automatedScreenName,
+      );
+    }
+    if (!merged.isVerified && previous.isVerified) {
+      merged = merged.copyWith(isVerified: true);
+    }
     return merged;
   }
 

@@ -67,6 +67,7 @@ class UserListResultGql {
 
 class TwitterApiService {
   final Dio _dio;
+  int? lastProfilesByIdsRemaining;
 
   TwitterApiService() : _dio = Dio();
 
@@ -619,6 +620,9 @@ class TwitterApiService {
         cffiUrl: cffiUrl,
         cffiApiKey: cffiApiKey,
       );
+      lastProfilesByIdsRemaining =
+          int.tryParse(response.headers.value('x-rate-limit-remaining') ?? '') ??
+          lastProfilesByIdsRemaining;
       if (response.statusCode == 200 && response.data != null) {
         logger.d("Response data: ${_previewResponse(response.data)}");
         return response.data as Map<String, dynamic>;
@@ -629,6 +633,7 @@ class TwitterApiService {
         body: response.data,
       );
     } on GraphQlRateLimitException {
+      lastProfilesByIdsRemaining = 0;
       rethrow;
     } on DioException catch (e, s) {
       logger.e(

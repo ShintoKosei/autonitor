@@ -229,25 +229,9 @@ class DataProcessor {
           step: SyncStep.initializingTransactionId,
         ),
       );
-      await _initDependencies();
-      await _initializeRelationshipAnalyzer();
-      await _checkPauseCallback();
-
-      _onProgress(
-        const SyncProgress(
-          stage: SyncStage.refreshingProfile,
-          step: SyncStep.refreshingOwnerProfile,
-        ),
-      );
-      final refreshedOwner = await _refreshOwnerProfile();
-      await _checkPauseCallback();
-
-      _onProgress(
-        const SyncProgress(
-          stage: SyncStage.loadingExistingData,
-          step: SyncStep.loadingExistingRelations,
-        ),
-      );
+      // V1 列表拉取不依赖 XCT / GQL QueryID，与初始化、刷新本人资料、读本地关系并行。
+      final depsFuture = _initDependencies();
+      final ownerFuture = _refreshOwnerProfile();
       _log("Fetching old relationships from database...");
       final oldRelationsList = await _database.getNetworkRelationships(
         _ownerId,
@@ -260,37 +244,35 @@ class DataProcessor {
       await _checkPauseCallback();
       _onProgress(const SyncProgress(stage: SyncStage.fetchingNetwork));
       late final NetworkFetchResult networkData;
-      final followersTotal =
-          refreshedOwner?.followersCount ?? _ownerFollowersCount;
-      final followingTotal =
-          refreshedOwner?.followingCount ?? _ownerFollowingCount;
       switch (_syncFetchMode) {
         case SyncFetchMode.fast:
+          final results = await Future.wait([depsFuture, ownerFuture]);
+          final refreshedOwner = results[1] as Account?;
+          await _initializeRelationshipAnalyzer();
           networkData = await _networkFetcher.fetchAllNetworkData(
-            followersTotal: followersTotal,
-            followingTotal: followingTotal,
+            followersTotal:
+                refreshedOwner?.followersCount ?? _ownerFollowersCount,
+            followingTotal:
+                refreshedOwner?.followingCount ?? _ownerFollowingCount,
           );
         case SyncFetchMode.expert:
-          final fetchedData = await _newNetworkFetcher.fetchAllNetworkData(
-            followersTotal: followersTotal,
-            followingTotal: followingTotal,
+          networkData = await _newNetworkFetcher.fetchAllNetworkData(
+            followersTotal: _ownerFollowersCount,
+            followingTotal: _ownerFollowingCount,
+            oldRelationsMap: oldRelationsMap,
+            ensureGqlReady: () => depsFuture,
           );
-          networkData = NetworkFetchResult(
-            uniqueUsers: fetchedData.uniqueUsers,
-            followerIds: fetchedData.followerIds,
-            followingIds: fetchedData.followingIds,
-          );
+          await Future.wait([depsFuture, ownerFuture]);
+          await _initializeRelationshipAnalyzer();
         case SyncFetchMode.fastest:
-          final fetchedData = await _newNetworkFetcher.fetchAllNetworkData(
-            followersTotal: followersTotal,
-            followingTotal: followingTotal,
+          networkData = await _newNetworkFetcher.fetchAllNetworkData(
+            followersTotal: _ownerFollowersCount,
+            followingTotal: _ownerFollowingCount,
             enrichProfiles: false,
+            oldRelationsMap: oldRelationsMap,
           );
-          networkData = NetworkFetchResult(
-            uniqueUsers: fetchedData.uniqueUsers,
-            followerIds: fetchedData.followerIds,
-            followingIds: fetchedData.followingIds,
-          );
+          await Future.wait([depsFuture, ownerFuture]);
+          await _initializeRelationshipAnalyzer();
       }
       _log(
         "Finished fetching. Total unique users: ${networkData.uniqueUsers.length}",
