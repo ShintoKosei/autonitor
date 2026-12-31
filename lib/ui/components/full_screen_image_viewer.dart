@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:autonitor/l10n/app_localizations.dart';
+import 'package:autonitor/utils/image_extension.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -190,7 +191,7 @@ class _FullScreenImageViewerState extends State<FullScreenImageViewer> {
         final file = File(widget.localFilePath);
 
         bytes = await file.readAsBytes();
-        fileName = p.basename(widget.localFilePath);
+        fileName = exportImageFileName(p.basename(widget.localFilePath), bytes);
       } else {
         // 网络图片或其他 ImageProvider
         final data = await _getImageData();

@@ -112,6 +112,10 @@ class BackupRestoreService {
     'sync_logs',
   ];
 
+  /// Tables introduced after the backup format was fixed. A backup made before
+  /// schema v8 has no `screen_name_history`; it must stay restorable.
+  static const List<String> _optionalDatabaseTables = ['screen_name_history'];
+
   final AppDatabase _database;
 
   Future<Uint8List> createConfigBackup(
@@ -676,15 +680,31 @@ class BackupRestoreService {
       sourceFile.path,
     ]);
     try {
+      final sourceTables = await _tableNames('restore_source');
+      final insertStatements = <String>[
+        for (final table in [
+          ..._databaseTables,
+          ..._optionalDatabaseTables.where(sourceTables.contains),
+        ])
+          await _copyTableStatement(table),
+      ];
       await _database.customStatement('PRAGMA foreign_keys = OFF');
       await _database.transaction(() async {
         // Child tables must be cleared before their referenced account rows.
-        for (final table in _databaseTables.reversed) {
+        for (final table in [
+          ..._optionalDatabaseTables,
+          ..._databaseTables.reversed,
+        ]) {
           await _database.customStatement('DELETE FROM $table');
         }
-        for (final table in _databaseTables) {
+        for (final statement in insertStatements) {
+          await _database.customStatement(statement);
+        }
+        if (!sourceTables.contains('screen_name_history')) {
+          // Same backfill the v8 migration runs, so former usernames stay
+          // searchable after restoring an older backup.
           await _database.customStatement(
-            'INSERT INTO $table SELECT * FROM restore_source.$table',
+            AppDatabase.screenNameHistoryBackfillSql,
           );
         }
       });
@@ -694,23 +714,33 @@ class BackupRestoreService {
     }
   }
 
+  /// Copies by column name. `SELECT *` is positional, and the physical column
+  /// order differs between fresh installs (declaration order) and upgraded ones
+  /// (`ALTER TABLE ADD COLUMN` always appends).
+  Future<String> _copyTableStatement(String table) async {
+    final columns = (await _tableColumns(
+      'main',
+      table,
+    )).map((column) => '"$column"').join(', ');
+    return 'INSERT INTO main.$table ($columns) '
+        'SELECT $columns FROM restore_source.$table';
+  }
+
   Future<void> _validateDatabaseFile(File sourceFile) async {
     await _database.customStatement('ATTACH DATABASE ? AS validation_source', [
       sourceFile.path,
     ]);
     try {
-      final rows = await _database
-          .customSelect(
-            "SELECT name FROM validation_source.sqlite_master WHERE type = 'table'",
-          )
-          .get();
-      final tables = rows.map((row) => row.read<String>('name')).toSet();
+      final tables = await _tableNames('validation_source');
       if (!_databaseTables.every(tables.contains)) {
         throw const FormatException(
           'The selected database is not an Autonitor backup.',
         );
       }
-      for (final table in _databaseTables) {
+      for (final table in [
+        ..._databaseTables,
+        ..._optionalDatabaseTables.where(tables.contains),
+      ]) {
         final currentColumns = await _tableColumns('main', table);
         final sourceColumns = await _tableColumns('validation_source', table);
         if (currentColumns.length != sourceColumns.length ||
@@ -723,6 +753,15 @@ class BackupRestoreService {
     } finally {
       await _database.customStatement('DETACH DATABASE validation_source');
     }
+  }
+
+  Future<Set<String>> _tableNames(String database) async {
+    final rows = await _database
+        .customSelect(
+          "SELECT name FROM $database.sqlite_master WHERE type = 'table'",
+        )
+        .get();
+    return rows.map((row) => row.read<String>('name')).toSet();
   }
 
   Future<List<String>> _tableColumns(String database, String table) async {

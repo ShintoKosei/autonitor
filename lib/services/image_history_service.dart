@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../main.dart';
 import '../models/app_settings.dart';
 import '../services/database.dart';
+import '../utils/image_extension.dart';
 import 'log_service.dart';
 
 final imageHistoryServiceProvider = Provider<ImageHistoryService>((ref) {
@@ -66,8 +67,8 @@ class ImageHistoryService {
     // 2. 计算保存路径
     final basePath = await _getMediaHistoryPath();
     final hash = remoteUrl.hashCode.toUnsigned(32);
-    final ext = p.extension(remoteUrl.split('?').first);
-    final fileName = '${mediaType.name}_$hash${ext.isNotEmpty ? ext : ".jpg"}';
+    final fileName =
+        '${mediaType.name}_$hash${imageExtensionFromUrl(remoteUrl)}';
     final absolutePath = p.join(basePath, fileName);
 
     // 3. 下载文件
@@ -221,13 +222,10 @@ class ImageHistoryService {
       // [新建] 生成新路径
       final basePath = await _getMediaHistoryPath();
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final fileExtension = p
-          .extension(newUrl.split('?').first)
-          .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
 
       // 文件名格式：ownerId_userId_type_timestamp.jpg
       final fileName =
-          '${ownerId}_${userId}_${mediaType.name}_$timestamp${fileExtension.isNotEmpty ? fileExtension : '.jpg'}';
+          '${ownerId}_${userId}_${mediaType.name}_$timestamp${imageExtensionFromUrl(newUrl)}';
 
       absoluteSavePath = p.join(basePath, fileName);
       relativeFilePath = p.join(_kMediaHistoryDirName, fileName);
@@ -312,10 +310,8 @@ class ImageHistoryService {
     // 计算文件名（同一个 URL 只有一个文件，覆盖低质量）
     final basePath = await _getMediaHistoryPath();
     final hash = remoteUrl.hashCode.toUnsigned(32); // 用原始 URL 哈希
-    final ext = p.extension(remoteUrl.split('?').first).isNotEmpty
-        ? p.extension(remoteUrl.split('?').first)
-        : ".jpg";
-    final fileName = '${mediaType.name}_$hash$ext';
+    final fileName =
+        '${mediaType.name}_$hash${imageExtensionFromUrl(remoteUrl)}';
     final absolutePath = p.join(basePath, fileName);
 
     // 下载图片（覆盖旧文件）
