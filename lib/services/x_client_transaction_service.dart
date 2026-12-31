@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:html/dom.dart' show Element;
 import 'package:html/parser.dart' as html_parser;
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Dart port of `x_client_transaction.ClientTransaction`.
 ///
@@ -27,6 +28,25 @@ class XClientTransactionService {
     _keyBytes = _getKeyBytes(_key);
     _animationKey = _getAnimationKey(_keyBytes, homePageHtml);
   }
+
+  /// Restores a previously cached service without re-fetching x.com resources.
+  XClientTransactionService.fromCached({
+    required List<int> keyBytes,
+    required String animationKey,
+    String? randomKeyword,
+    int? randomNumber,
+  }) : homePageHtml = '',
+       ondemandJsText = '',
+       randomKeyword = randomKeyword ?? _defaultKeyword,
+       randomNumber = randomNumber ?? _additionalRandomNumber {
+    _keyBytes = List<int>.unmodifiable(keyBytes);
+    _animationKey = animationKey;
+  }
+
+  Map<String, dynamic> toCacheJson() => {
+    'key_bytes': _keyBytes,
+    'animation_key': _animationKey,
+  };
 
   static const String _defaultKeyword = 'obfiowerehiring';
   static const int _additionalRandomNumber = 3;
@@ -586,7 +606,40 @@ class XClientGenerator {
     return buffer.toString();
   }
 
-  Future<XClientTransactionService> fetchService() async {
+  static const _cacheKey = 'xct_cached_seed_v1';
+  static const _cacheTtl = Duration(hours: 12);
+
+  Future<XClientTransactionService> fetchService({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final raw = prefs.getString(_cacheKey);
+        if (raw != null && raw.isNotEmpty) {
+          final map = jsonDecode(raw) as Map<String, dynamic>;
+          final savedAtMs = map['saved_at_ms'] as int?;
+          final keyBytes = (map['key_bytes'] as List?)?.cast<int>();
+          final animationKey = map['animation_key'] as String?;
+          if (savedAtMs != null &&
+              keyBytes != null &&
+              keyBytes.isNotEmpty &&
+              animationKey != null &&
+              animationKey.isNotEmpty &&
+              DateTime.now().difference(
+                    DateTime.fromMillisecondsSinceEpoch(savedAtMs),
+                  ) <
+                  _cacheTtl) {
+            logger.i('[XCT] Using cached transaction-id seed.');
+            return XClientTransactionService.fromCached(
+              keyBytes: keyBytes,
+              animationKey: animationKey,
+            );
+          }
+        }
+      } catch (_) {}
+    }
+
     Object? lastError;
     for (var attempt = 1; attempt <= _maxAttempts; attempt++) {
       try {
@@ -602,10 +655,21 @@ class XClientGenerator {
         if (script == null || script.isEmpty) {
           throw StateError('X ondemand script response was empty.');
         }
-        return XClientTransactionService(
+        final service = XClientTransactionService(
           homePageHtml: page.html,
           ondemandJsText: script,
         );
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(
+            _cacheKey,
+            jsonEncode({
+              ...service.toCacheJson(),
+              'saved_at_ms': DateTime.now().millisecondsSinceEpoch,
+            }),
+          );
+        } catch (_) {}
+        return service;
       } on DioException catch (error, stackTrace) {
         lastError = error;
         logger.w(
