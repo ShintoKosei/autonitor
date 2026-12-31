@@ -61,7 +61,6 @@ class _UserDetailPageState extends ConsumerState<UserDetailPage>
   int _visibleCount = 2;
   final List<AnimationController?> _fadeControllers = [];
   bool _isCheckingHistory = false;
-  bool _bioExpanded = false;
   bool _workExpExpanded = false;
 
   void _setState(VoidCallback fn) {

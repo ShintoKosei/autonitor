@@ -293,7 +293,12 @@ class TwitterUser {
       }
     }
     link = link ?? getString('url');
-    link = link ?? _asStringKeyedMap(result['website'])['url']?.toString();
+    if (link == null || link.isEmpty) {
+      final websiteUrl = _asStringKeyedMap(
+        result['website'],
+      )['url']?.toString().trim();
+      link = (websiteUrl != null && websiteUrl.isNotEmpty) ? websiteUrl : null;
+    }
 
     return TwitterUser(
       restId: result['rest_id']?.toString() ?? '',
@@ -476,7 +481,9 @@ class TwitterUser {
       }
       if (candidate is Map) {
         final nested =
-            candidate['items'] ?? candidate['work_experience_items'];
+            candidate['entries'] ??
+            candidate['items'] ??
+            candidate['work_experience_items'];
         if (nested is List && nested.isNotEmpty) {
           rawItems = nested;
           break;
@@ -484,6 +491,7 @@ class TwitterUser {
         if (candidate.containsKey('title') ||
             candidate.containsKey('role') ||
             candidate.containsKey('company') ||
+            candidate.containsKey('company_name') ||
             candidate.containsKey('organization')) {
           rawItems = [candidate];
           break;
@@ -499,31 +507,103 @@ class TwitterUser {
       return '';
     }
 
+    String mapEmploymentType(String raw) {
+      return switch (raw.toUpperCase()) {
+        'FULL_TIME' => '全职',
+        'PART_TIME' => '兼职',
+        'SELF_EMPLOYED' => '自由职业',
+        'FREELANCE' => '自由职业',
+        'CONTRACT' => '合同工',
+        'INTERNSHIP' => '实习',
+        _ => raw,
+      };
+    }
+
+    final now = DateTime.now();
     final parsed = <Map<String, String>>[];
     for (final item in rawItems) {
       if (item is! Map) continue;
       final m = Map<String, dynamic>.from(item);
       final title = pick(m, const ['title', 'role', 'job_title']);
-      final company = pick(m, const [
+      final companyUserResult = _asStringKeyedMap(
+        _asStringKeyedMap(m['company_user'])['result'],
+      );
+      final companyUserCore = _asStringKeyedMap(companyUserResult['core']);
+      var company = pick(m, const [
         'company',
-        'organization',
         'company_name',
+        'organization',
         'employer',
       ]);
+      if (company.isEmpty) {
+        company = companyUserCore['name']?.toString().trim() ?? '';
+      }
       if (title.isEmpty && company.isEmpty) continue;
+
+      final startYear = int.tryParse(m['start_year']?.toString() ?? '');
+      final startMonth = int.tryParse(m['start_month']?.toString() ?? '');
+      final endYear = int.tryParse(m['end_year']?.toString() ?? '');
+      final endMonth = int.tryParse(m['end_month']?.toString() ?? '');
+
+      var startDate = pick(m, const ['start_date']);
+      if (startDate.isEmpty && startYear != null) {
+        startDate = startMonth != null
+            ? '$startYear年$startMonth月'
+            : '$startYear年';
+      }
+      var endDate = pick(m, const ['end_date']);
+      if (endDate.isEmpty && startYear != null) {
+        endDate = endYear != null
+            ? (endMonth != null ? '$endYear年$endMonth月' : '$endYear年')
+            : '至今';
+      }
+      var duration = pick(m, const ['duration']);
+      if (duration.isEmpty && startYear != null) {
+        final sM = startMonth ?? 1;
+        final eY = endYear ?? now.year;
+        final eM = endMonth ?? now.month;
+        final totalMonths = (eY - startYear) * 12 + (eM - sM);
+        if (totalMonths > 0) {
+          final years = totalMonths ~/ 12;
+          final months = totalMonths % 12;
+          duration = [
+            if (years > 0) '$years 年',
+            if (months > 0) '$months 个月',
+          ].join(' ');
+        }
+      }
+
+      var iconUrl = pick(m, const [
+        'icon_url',
+        'logo_url',
+        'image_url',
+        'company_icon_url',
+      ]);
+      if (iconUrl.isEmpty) {
+        final companyImageResult = _asStringKeyedMap(
+          _asStringKeyedMap(m['company_image'])['result'],
+        );
+        final mediaInfo = _asStringKeyedMap(companyImageResult['media_info']);
+        iconUrl = mediaInfo['original_img_url']?.toString().trim() ?? '';
+      }
+      if (iconUrl.isEmpty) {
+        iconUrl =
+            _asStringKeyedMap(
+              companyUserResult['avatar'],
+            )['image_url']?.toString().trim() ??
+            '';
+      }
+
       parsed.add({
         'title': title,
         'company': company,
-        'employment_type': pick(m, const ['employment_type', 'type']),
-        'start_date': pick(m, const ['start_date']),
-        'end_date': pick(m, const ['end_date']),
-        'duration': pick(m, const ['duration']),
-        'icon_url': pick(m, const [
-          'icon_url',
-          'logo_url',
-          'image_url',
-          'company_icon_url',
-        ]),
+        'employment_type': mapEmploymentType(
+          pick(m, const ['employment_type', 'type']),
+        ),
+        'start_date': startDate,
+        'end_date': endDate,
+        'duration': duration,
+        'icon_url': iconUrl,
       });
     }
     return parsed;

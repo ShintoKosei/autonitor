@@ -223,50 +223,7 @@ extension _UserDetailPageInfoWidgets on _UserDetailPageState {
         ),
       );
     }
-    final shouldCollapse =
-        bio.length > 160 || '\n'.allMatches(bio).length >= 4;
-    if (shouldCollapse && !_bioExpanded) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text.rich(
-            TextSpan(children: spans),
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          GestureDetector(
-            onTap: () => _setState(() => _bioExpanded = true),
-            child: Text(
-              l10n.show_more,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SelectableText.rich(TextSpan(children: spans)),
-        if (shouldCollapse && _bioExpanded) ...[
-          const SizedBox(height: 2),
-          GestureDetector(
-            onTap: () => _setState(() => _bioExpanded = false),
-            child: Text(
-              l10n.show_less,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
+    return SelectableText.rich(TextSpan(children: spans));
   }
 
   Widget _buildWorkExperienceSection(BuildContext context) {
