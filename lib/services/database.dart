@@ -183,7 +183,7 @@ class AppDatabase extends _$AppDatabase {
   // 数据库迁移
   @override
   // [Upgraded] Upgrade to version 3 to include indices
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   /// 全新安装只走 onCreate，之前的索引只在 onUpgrade 里建，导致新库完全没有索引。
   static const List<String> _indexStatements = [
@@ -198,6 +198,7 @@ class AppDatabase extends _$AppDatabase {
     'CREATE INDEX IF NOT EXISTS idx_account_history_owner ON account_profile_history (owner_id, timestamp)',
     'CREATE INDEX IF NOT EXISTS idx_snh_user ON screen_name_history (owner_id, user_id)',
     'CREATE INDEX IF NOT EXISTS idx_snh_name ON screen_name_history (owner_id, screen_name COLLATE NOCASE)',
+    'CREATE INDEX IF NOT EXISTS idx_media_history_url ON media_history (remote_url)',
   ];
 
   @override
@@ -253,9 +254,14 @@ WHERE CASE WHEN json_valid(reverse_diff_json)
            ELSE 0 END
   AND json_extract(reverse_diff_json, '\$.screen_name') <> ''
 ''');
-        for (final sql in _indexStatements.skip(9)) {
+        for (final sql in _indexStatements.skip(9).take(2)) {
           await customStatement(sql);
         }
+      }
+      if (from < 9) {
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_media_history_url ON media_history (remote_url)',
+        );
       }
     },
   );
@@ -760,6 +766,211 @@ WHERE f.status IS NOT NULL
         ))
         .go();
   }
+
+  /// 对比「当前查看的历史快照 vs 最新」；若当前已在最新数据上，则对比「上一次同步 vs 最新」。
+  Future<HistoryCompareResult?> compareHistoryWithLatest(String ownerId) async {
+    await _ensureViewTables();
+    final logs =
+        await (select(syncLogs)
+              ..where((t) => t.ownerId.equals(ownerId))
+              ..orderBy([(t) => OrderingTerm.desc(t.timestamp)]))
+            .get();
+    if (logs.isEmpty) return null;
+
+    final viewing = await viewingRunId(ownerId);
+    final gainedFollowers = <FollowUser>[];
+    final lostFollowers = <FollowUser>[];
+    final gainedFollowing = <FollowUser>[];
+    final lostFollowing = <FollowUser>[];
+    final profileChanged = <FollowUser>[];
+
+    void classifyPair(FollowUser? oldU, FollowUser? newU) {
+      final wasF = oldU?.isFollower ?? false;
+      final nowF = newU?.isFollower ?? false;
+      final wasG = oldU?.isFollowing ?? false;
+      final nowG = newU?.isFollowing ?? false;
+      final display = newU ?? oldU;
+      if (display == null) return;
+      if (!wasF && nowF) gainedFollowers.add(display);
+      if (wasF && !nowF) lostFollowers.add(display);
+      if (!wasG && nowG) gainedFollowing.add(display);
+      if (wasG && !nowG) lostFollowing.add(display);
+      if (oldU != null &&
+          newU != null &&
+          (oldU.name != newU.name ||
+              oldU.screenName != newU.screenName ||
+              oldU.bio != newU.bio ||
+              oldU.avatarUrl != newU.avatarUrl ||
+              oldU.bannerUrl != newU.bannerUrl)) {
+        profileChanged.add(newU);
+      }
+    }
+
+    if (viewing != null) {
+      final oldRows = await (select(
+        followUsers,
+      )..where((t) => t.ownerId.equals(ownerId))).get();
+      final backupRows = await customSelect(
+        'SELECT $_followUserCols FROM follow_users_view_backup WHERE owner_id = ?',
+        variables: [Variable<String>(ownerId)],
+      ).get();
+      final oldMap = {for (final u in oldRows) u.userId: u};
+      final newMap = <String, FollowUser>{};
+      for (final r in backupRows) {
+        final u = FollowUser(
+          ownerId: r.read<String>('owner_id'),
+          userId: r.read<String>('user_id'),
+          latestRawJson: r.readNullable<String>('latest_raw_json'),
+          name: r.readNullable<String>('name'),
+          screenName: r.readNullable<String>('screen_name'),
+          avatarUrl: r.readNullable<String>('avatar_url'),
+          bannerUrl: r.readNullable<String>('banner_url'),
+          bio: r.readNullable<String>('bio'),
+          avatarLocalPath: r.readNullable<String>('avatar_local_path'),
+          bannerLocalPath: r.readNullable<String>('banner_local_path'),
+          runId: r.readNullable<String>('run_id'),
+          isFollower: r.read<bool>('is_follower'),
+          isFollowing: r.read<bool>('is_following'),
+          followerSort: r.readNullable<int>('follower_sort'),
+          followingSort: r.readNullable<int>('following_sort'),
+        );
+        newMap[u.userId] = u;
+      }
+      final allIds = {...oldMap.keys, ...newMap.keys};
+      for (final id in allIds) {
+        classifyPair(oldMap[id], newMap[id]);
+      }
+      return HistoryCompareResult(
+        fromRunId: viewing,
+        toRunId: logs.first.runId,
+        isViewingSnapshot: true,
+        gainedFollowers: gainedFollowers,
+        lostFollowers: lostFollowers,
+        gainedFollowing: gainedFollowing,
+        lostFollowing: lostFollowing,
+        profileChanged: profileChanged,
+      );
+    }
+
+    // 当前在最新数据：对比最近两次同步
+    if (logs.length < 2) {
+      return HistoryCompareResult(
+        fromRunId: logs.first.runId,
+        toRunId: logs.first.runId,
+        isViewingSnapshot: false,
+        gainedFollowers: gainedFollowers,
+        lostFollowers: lostFollowers,
+        gainedFollowing: gainedFollowing,
+        lostFollowing: lostFollowing,
+        profileChanged: profileChanged,
+      );
+    }
+    final latestRun = logs[0];
+    final prevRun = logs[1];
+    final latestUsers =
+        await (select(followUsers)..where(
+              (t) =>
+                  t.ownerId.equals(ownerId) & t.runId.equals(latestRun.runId),
+            ))
+            .get();
+    final recentHist =
+        await (select(followUsersHistory)
+              ..where(
+                (t) =>
+                    t.ownerId.equals(ownerId) &
+                    t.timestamp.isBiggerThanValue(prevRun.timestamp),
+              )
+              ..orderBy([
+                (t) => OrderingTerm.desc(t.timestamp),
+                (t) => OrderingTerm.desc(t.id),
+              ]))
+            .get();
+    final histByUser = <String, List<FollowUserHistoryEntry>>{};
+    for (final h in recentHist) {
+      histByUser.putIfAbsent(h.userId, () => []).add(h);
+    }
+    for (final u in latestUsers) {
+      final patches = histByUser[u.userId];
+      if (patches == null || patches.isEmpty) {
+        // 本次同步新增用户
+        classifyPair(null, u);
+        continue;
+      }
+      Map<String, dynamic>? json;
+      try {
+        json = u.latestRawJson == null
+            ? null
+            : Map<String, dynamic>.from(jsonDecode(u.latestRawJson!) as Map);
+      } catch (_) {
+        json = null;
+      }
+      if (json == null) {
+        classifyPair(null, u);
+        continue;
+      }
+      for (final h in patches) {
+        json = applyReversePatch(json!, h.reverseDiffJson);
+      }
+      final j = json!;
+      final oldU = FollowUser(
+        ownerId: u.ownerId,
+        userId: u.userId,
+        latestRawJson: jsonEncode(j),
+        name: j['name'] as String?,
+        screenName: j['screen_name'] as String?,
+        avatarUrl: j['avatar_url'] as String?,
+        bannerUrl: j['banner_url'] as String?,
+        bio: j['bio'] as String?,
+        avatarLocalPath: j['avatar_local_path'] as String?,
+        bannerLocalPath: j['banner_local_path'] as String?,
+        runId: prevRun.runId,
+        isFollower: (j['is_follower'] as bool?) ?? u.isFollower,
+        isFollowing: (j['is_following'] as bool?) ?? u.isFollowing,
+        followerSort: u.followerSort,
+        followingSort: u.followingSort,
+      );
+      classifyPair(oldU, u);
+    }
+    return HistoryCompareResult(
+      fromRunId: prevRun.runId,
+      toRunId: latestRun.runId,
+      isViewingSnapshot: false,
+      gainedFollowers: gainedFollowers,
+      lostFollowers: lostFollowers,
+      gainedFollowing: gainedFollowing,
+      lostFollowing: lostFollowing,
+      profileChanged: profileChanged,
+    );
+  }
+}
+
+class HistoryCompareResult {
+  final String fromRunId;
+  final String toRunId;
+  final bool isViewingSnapshot;
+  final List<FollowUser> gainedFollowers;
+  final List<FollowUser> lostFollowers;
+  final List<FollowUser> gainedFollowing;
+  final List<FollowUser> lostFollowing;
+  final List<FollowUser> profileChanged;
+
+  const HistoryCompareResult({
+    required this.fromRunId,
+    required this.toRunId,
+    required this.isViewingSnapshot,
+    required this.gainedFollowers,
+    required this.lostFollowers,
+    required this.gainedFollowing,
+    required this.lostFollowing,
+    required this.profileChanged,
+  });
+
+  bool get isEmpty =>
+      gainedFollowers.isEmpty &&
+      lostFollowers.isEmpty &&
+      gainedFollowing.isEmpty &&
+      lostFollowing.isEmpty &&
+      profileChanged.isEmpty;
 }
 
 LazyDatabase _openConnection() {

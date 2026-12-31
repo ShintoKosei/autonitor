@@ -165,42 +165,47 @@ class DataProcessor {
   }
 
   Future<void> _initDependencies() async {
-    _log("Initializing XClientTransactionID generator...");
-    try {
-      final notifier = _ref.read(transactionIdProvider.notifier);
-      // 带上账号 Cookie，X 才会返回登录态的应用外壳，
-      // 而不是把 /home 307 重定向到未登录的落地页。
-      notifier.updateCookie(_ownerCookie);
-      await notifier.init();
-    } catch (e) {
-      // 该头目前是可选的：缺失时 GQL 请求依然成功，所以这只是降级提示，
-      // 不是致命错误。旧日志写成 CRITICAL ERROR 会误导排障方向。
-      _log(
-        "WARNING: X-Client-Transaction-Id unavailable; continuing without it. Reason: $e",
-      );
-    }
+    _log("Initializing XClientTransactionID generator & GQL Query IDs in parallel...");
+    await Future.wait([
+      () async {
+        try {
+          final notifier = _ref.read(transactionIdProvider.notifier);
+          // 带上账号 Cookie，X 才会返回登录态的应用外壳，
+          // 而不是把 /home 307 重定向到未登录的落地页。
+          notifier.updateCookie(_ownerCookie);
+          await notifier.init();
+        } catch (e) {
+          // 该头目前是可选的：缺失时 GQL 请求依然成功，所以这只是降级提示，
+          // 不是致命错误。旧日志写成 CRITICAL ERROR 会误导排障方向。
+          _log(
+            "WARNING: X-Client-Transaction-Id unavailable; continuing without it. Reason: $e",
+          );
+        }
+      }(),
+      () async {
+        try {
+          final refreshed = await _ref
+              .read(gqlQueryIdProvider.notifier)
+              .refreshApiDataSilently();
+          if (refreshed) {
+            _log("Refreshed latest GQL Query IDs from API document.");
+          } else {
+            _log(
+              "WARNING: could not refresh GQL Query IDs from API document; "
+              "using cached/default IDs.",
+            );
+          }
+        } catch (e) {
+          _log("Error ensuring GQL Query IDs are loaded: $e");
+        }
+      }(),
+    ]);
     _onProgress(
       const SyncProgress(
         stage: SyncStage.initializingServices,
         step: SyncStep.loadingQueryIds,
       ),
     );
-    _log("Loading GQL Query IDs...");
-    try {
-      final refreshed = await _ref
-          .read(gqlQueryIdProvider.notifier)
-          .refreshApiDataSilently();
-      if (refreshed) {
-        _log("Refreshed latest GQL Query IDs from API document.");
-      } else {
-        _log(
-          "WARNING: could not refresh GQL Query IDs from API document; "
-          "using cached/default IDs.",
-        );
-      }
-    } catch (e) {
-      _log("Error ensuring GQL Query IDs are loaded: $e");
-    }
   }
 
   Future<void> runFullProcess() async {

@@ -205,6 +205,38 @@
   "@viewing_history_sync_blocked": {
     "description": "Localized text for the viewing_history_sync_blocked message."
   },
+  "compare_with_latest": "Compare with latest",
+  "@compare_with_latest": {
+    "description": "Localized text for the compare_with_latest message."
+  },
+  "all_db_history": "All database history",
+  "@all_db_history": {
+    "description": "Localized text for the all_db_history message."
+  },
+  "gained_followers": "Gained followers",
+  "@gained_followers": {
+    "description": "Localized text for the gained_followers message."
+  },
+  "lost_followers": "Lost followers",
+  "@lost_followers": {
+    "description": "Localized text for the lost_followers message."
+  },
+  "gained_following": "Gained following",
+  "@gained_following": {
+    "description": "Localized text for the gained_following message."
+  },
+  "lost_following": "Lost following",
+  "@lost_following": {
+    "description": "Localized text for the lost_following message."
+  },
+  "profile_changed": "Profile changed",
+  "@profile_changed": {
+    "description": "Localized text for the profile_changed message."
+  },
+  "no_diff_between_runs": "No differences between sync runs",
+  "@no_diff_between_runs": {
+    "description": "Localized text for the no_diff_between_runs message."
+  },
   "self_unfollowed": "You Unfollowed",
   "@self_unfollowed": {
     "description": "Localized text for the self_unfollowed message."

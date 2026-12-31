@@ -366,6 +366,54 @@ abstract class AppLocalizations {
   /// **'Viewing a history snapshot. Switch back to the latest before syncing.'**
   String get viewing_history_sync_blocked;
 
+  /// Localized text for the compare_with_latest message.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare with latest'**
+  String get compare_with_latest;
+
+  /// Localized text for the all_db_history message.
+  ///
+  /// In en, this message translates to:
+  /// **'All database history'**
+  String get all_db_history;
+
+  /// Localized text for the gained_followers message.
+  ///
+  /// In en, this message translates to:
+  /// **'Gained followers'**
+  String get gained_followers;
+
+  /// Localized text for the lost_followers message.
+  ///
+  /// In en, this message translates to:
+  /// **'Lost followers'**
+  String get lost_followers;
+
+  /// Localized text for the gained_following message.
+  ///
+  /// In en, this message translates to:
+  /// **'Gained following'**
+  String get gained_following;
+
+  /// Localized text for the lost_following message.
+  ///
+  /// In en, this message translates to:
+  /// **'Lost following'**
+  String get lost_following;
+
+  /// Localized text for the profile_changed message.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile changed'**
+  String get profile_changed;
+
+  /// Localized text for the no_diff_between_runs message.
+  ///
+  /// In en, this message translates to:
+  /// **'No differences between sync runs'**
+  String get no_diff_between_runs;
+
   /// Localized text for the self_unfollowed message.
   ///
   /// In en, this message translates to:

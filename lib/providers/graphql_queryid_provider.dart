@@ -308,12 +308,22 @@ class GqlQueryIdNotifier extends StateNotifier<GqlQueryIdState> {
     }
   }
 
+  DateTime? _lastSilentRefreshAt;
+  static const _silentRefreshTtl = Duration(hours: 6);
+
   /// Silently refreshes GraphQL operations (QueryIds + feature metadata) from
   /// the TIAD API document when [QueryIdSource.apiDocument] is active.
   /// Failures are logged without clearing cached/default QueryIds.
-  Future<bool> refreshApiDataSilently() async {
+  Future<bool> refreshApiDataSilently({bool force = false}) async {
     if (state.source != QueryIdSource.apiDocument) {
       return false;
+    }
+    final last = _lastSilentRefreshAt;
+    if (!force &&
+        state.isApiDataLoaded &&
+        last != null &&
+        DateTime.now().difference(last) < _silentRefreshTtl) {
+      return true;
     }
     try {
       final operations = await _graphQLApiService.fetchAndParseOperations();
@@ -327,6 +337,7 @@ class GqlQueryIdNotifier extends StateNotifier<GqlQueryIdState> {
           .read(settingsProvider.notifier)
           .updateCustomGqlQueryIds(newApiQueryIds);
 
+      _lastSilentRefreshAt = DateTime.now();
       state = state.copyWith(
         apiOperations: operations,
         customQueryIds: newApiQueryIds,

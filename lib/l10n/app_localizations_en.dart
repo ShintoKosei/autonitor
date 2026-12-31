@@ -157,6 +157,30 @@ class AppLocalizationsEn extends AppLocalizations {
       'Viewing a history snapshot. Switch back to the latest before syncing.';
 
   @override
+  String get compare_with_latest => 'Compare with latest';
+
+  @override
+  String get all_db_history => 'All database history';
+
+  @override
+  String get gained_followers => 'Gained followers';
+
+  @override
+  String get lost_followers => 'Lost followers';
+
+  @override
+  String get gained_following => 'Gained following';
+
+  @override
+  String get lost_following => 'Lost following';
+
+  @override
+  String get profile_changed => 'Profile changed';
+
+  @override
+  String get no_diff_between_runs => 'No differences between sync runs';
+
+  @override
   String get self_unfollowed => 'You Unfollowed';
 
   @override

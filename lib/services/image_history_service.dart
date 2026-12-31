@@ -22,8 +22,31 @@ const String _kMediaHistoryDirName = 'media_history';
 class ImageHistoryService {
   final AppDatabase _db;
   String? _basePath;
+  String? _supportDirPath;
 
   ImageHistoryService(this._db);
+
+  Future<String> getSupportDirPath() async {
+    final cached = _supportDirPath;
+    if (cached != null) return cached;
+    final dir = (await getApplicationSupportDirectory()).path;
+    _supportDirPath = dir;
+    return dir;
+  }
+
+  /// 一次性加载全部 media_history 记录到内存（同一 URL 保留 id 最大的一条），
+  /// 避免逐用户发 SQLite 查询。
+  Future<Map<String, MediaHistoryEntry>> loadAllMediaRecordsMap() async {
+    final rows = await _db.select(_db.mediaHistory).get();
+    final map = <String, MediaHistoryEntry>{};
+    for (final row in rows) {
+      final existing = map[row.remoteUrl];
+      if (existing == null || row.id > existing.id) {
+        map[row.remoteUrl] = row;
+      }
+    }
+    return map;
+  }
 
   Future<String?> saveMediaIfNotExists({
     required String remoteUrl,
@@ -78,8 +101,8 @@ class ImageHistoryService {
   Future<String> _getMediaHistoryPath() async {
     if (_basePath != null) return _basePath!;
 
-    final supportDir = await getApplicationSupportDirectory();
-    final mediaDir = Directory(p.join(supportDir.path, _kMediaHistoryDirName));
+    final supportDir = await getSupportDirPath();
+    final mediaDir = Directory(p.join(supportDir, _kMediaHistoryDirName));
 
     if (!await mediaDir.exists()) {
       await mediaDir.create(recursive: true);
@@ -147,8 +170,8 @@ class ImageHistoryService {
       // --- 修改开始：增加文件存在性检查 ---
 
       // 1. 构造绝对路径以检查文件
-      final supportDir = await getApplicationSupportDirectory();
-      final checkPath = p.join(supportDir.path, existingRecord.localFilePath);
+      final supportDir = await getSupportDirPath();
+      final checkPath = p.join(supportDir, existingRecord.localFilePath);
       final fileExists = await File(checkPath).exists();
 
       if (fileExists) {
@@ -192,8 +215,8 @@ class ImageHistoryService {
       // 注意：existingRecord.localFilePath 是相对路径 (e.g. "media_history/xxx.jpg")
       relativeFilePath = existingRecord.localFilePath;
 
-      final supportDir = await getApplicationSupportDirectory();
-      absoluteSavePath = p.join(supportDir.path, relativeFilePath);
+      final supportDir = await getSupportDirPath();
+      absoluteSavePath = p.join(supportDir, relativeFilePath);
     } else {
       // [新建] 生成新路径
       final basePath = await _getMediaHistoryPath();
@@ -266,8 +289,8 @@ class ImageHistoryService {
   /// A media-history row alone is not enough to reuse an asset: storage may
   /// have been cleared after the row was written.
   Future<bool> localMediaExists(String relativePath) async {
-    final supportDir = await getApplicationSupportDirectory();
-    return File(p.join(supportDir.path, relativePath)).exists();
+    final supportDir = await getSupportDirPath();
+    return File(p.join(supportDir, relativePath)).exists();
   }
 
   Future<String?> downloadAndSave({

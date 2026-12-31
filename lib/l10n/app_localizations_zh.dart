@@ -155,6 +155,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get viewing_history_sync_blocked => '正在查看历史快照，请先切回最新再同步';
 
   @override
+  String get compare_with_latest => '当前历史与最新对比';
+
+  @override
+  String get all_db_history => '数据库全部历史';
+
+  @override
+  String get gained_followers => '新增粉丝';
+
+  @override
+  String get lost_followers => '减少粉丝';
+
+  @override
+  String get gained_following => '新增关注';
+
+  @override
+  String get lost_following => '减少关注';
+
+  @override
+  String get profile_changed => '资料变更';
+
+  @override
+  String get no_diff_between_runs => '两次同步之间没有差异';
+
+  @override
   String get self_unfollowed => '我取关';
 
   @override
@@ -1152,6 +1176,30 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get viewing_history_sync_blocked => '正在檢視歷史快照，請先切回最新再同步';
+
+  @override
+  String get compare_with_latest => '目前歷史與最新對比';
+
+  @override
+  String get all_db_history => '資料庫全部歷史';
+
+  @override
+  String get gained_followers => '新增粉絲';
+
+  @override
+  String get lost_followers => '減少粉絲';
+
+  @override
+  String get gained_following => '新增跟隨';
+
+  @override
+  String get lost_following => '減少跟隨';
+
+  @override
+  String get profile_changed => '資料變更';
+
+  @override
+  String get no_diff_between_runs => '兩次同步之間沒有差異';
 
   @override
   String get self_unfollowed => '我取跟';

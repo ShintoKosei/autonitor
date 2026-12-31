@@ -88,5 +88,25 @@ void main() {
     final left = (await db.select(db.syncLogs).get()).map((l) => l.runId).toSet();
     expect(left, {'R2', 'R3'});
   });
+
+  test('compareHistoryWithLatest works in both snapshot and latest modes', () async {
+    await db.switchToRun(ownerId: owner, targetRunId: 'R2');
+    final snapDiff = await db.compareHistoryWithLatest(owner);
+    expect(snapDiff, isNotNull);
+    expect(snapDiff!.fromRunId, 'R2');
+    expect(snapDiff.toRunId, 'R3');
+    expect(snapDiff.isViewingSnapshot, isTrue);
+    expect(snapDiff.gainedFollowers.map((u) => u.userId), contains('B'));
+    expect(snapDiff.profileChanged.map((u) => u.userId), contains('A'));
+
+    await db.switchBackToLatest(owner);
+    final latestDiff = await db.compareHistoryWithLatest(owner);
+    expect(latestDiff, isNotNull);
+    expect(latestDiff!.fromRunId, 'R2');
+    expect(latestDiff.toRunId, 'R3');
+    expect(latestDiff.isViewingSnapshot, isFalse);
+    expect(latestDiff.gainedFollowers.map((u) => u.userId), contains('B'));
+    expect(latestDiff.profileChanged.map((u) => u.userId), contains('A'));
+  });
 }
 

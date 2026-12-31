@@ -1,5 +1,6 @@
 import 'package:autonitor/providers/commits_provider.dart';
 import 'package:autonitor/ui/home/commits_page.dart';
+import 'package:autonitor/ui/home/history_compare_page.dart';
 import 'package:autonitor/ui/subpages/user/user_list_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,7 +36,41 @@ class _HomePageState extends ConsumerState<HomePage> {
     final authState = ref.watch(activeAccountStateProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.app_title)),
+      appBar: AppBar(
+        title: Text(l10n.app_title),
+        actions: activeAccount == null
+            ? null
+            : [
+                IconButton(
+                  icon: const Icon(Icons.compare_arrows_rounded),
+                  tooltip: l10n.compare_with_latest,
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            HistoryComparePage(ownerId: activeAccount.id),
+                      ),
+                    );
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.history_rounded),
+                  tooltip: l10n.all_db_history,
+                  onPressed: () {
+                    final cache = ref.read(cacheProvider).valueOrNull;
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => CommitsPage(
+                          lastRunId: cache?.lastRunId ?? '',
+                          lastUpdateTime: cache?.lastUpdateTime,
+                          activeAccountId: activeAccount.id,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+      ),
       body: !authState.isInitialized
           ? const Center(child: CircularProgressIndicator())
           : activeAccount != null

@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:async/async.dart';
 import 'package:async_locks/async_locks.dart';
+import 'package:path/path.dart' as p;
 import '../models/app_settings.dart';
 import '../services/database.dart';
 import '../services/image_history_service.dart';
@@ -102,11 +105,12 @@ class MediaProcessor {
       }
     }
 
-    return _processCandidates(candidates);
+    return _processCandidates(candidates, oldRelations);
   }
 
   Future<MediaProcessingResult> _processCandidates(
     List<_MediaCandidate> candidates,
+    Map<String, FollowUser> oldRelations,
   ) async {
     _log("Checking status for ${candidates.length} media items...");
     _onProgress?.call(
@@ -120,70 +124,71 @@ class MediaProcessor {
 
     final Map<String, Map<MediaType, String>> finalPaths = {};
     final List<_MediaCandidate> toDownload = [];
-    var checked = 0;
 
-    // ── 阶段 A：并发 DB 检查 ──────────────────────────────────────────────
-    final checkSemaphore = Semaphore(50);
-    final checkGroup = FutureGroup<void>();
+    // ── 阶段 A：增量复用（内存 Map + 旧关系直连，避免全量 DB 查询/重下） ──
+    final supportDir = await _imageService.getSupportDirPath();
+    final mediaMap = await _imageService.loadAllMediaRecordsMap();
+    var reused = 0;
 
     for (int i = 0; i < candidates.length; i++) {
       await _checkPauseCallback();
-
       final candidate = candidates[i];
-      checkGroup.add(
-        Future(() async {
-          await checkSemaphore.acquire();
-          try {
-            final existing = await _imageService.getMediaRecord(
-              candidate.remoteUrl,
-            );
-            if (existing != null &&
-                (existing.isHighQuality || !candidate.isHighQuality) &&
-                await _imageService.localMediaExists(existing.localFilePath)) {
-              // 已有且无需升级画质，直接复用
-              _addPathToResult(
-                finalPaths,
-                candidate.userId,
-                candidate.mediaType,
-                existing.localFilePath,
-              );
-            } else {
-              if (existing != null) {
-                _log(
-                  'Media cache record exists but its file is unavailable; retrying ${candidate.remoteUrl}.',
-                );
-              }
-              toDownload.add(candidate);
-            }
-            checked++;
-            _onProgress?.call(
-              SyncProgress(
-                stage: SyncStage.downloadingMedia,
-                step: SyncStep.checkingMedia,
-                completedItems: checked,
-                totalItems: candidates.length,
-              ),
-            );
-          } finally {
-            checkSemaphore.release();
-          }
-        }),
-      );
 
-      // 修复 1：每提交 _submitBatchSize 个 Future 后 yield 一次宏任务时间片。
-      // Future.delayed(Duration.zero) 经 Timer 调度，优先级低于微任务队列，
-      // 能让 Flutter 引擎处理 vsync / 触摸事件，彻底解决 UI 无响应问题。
-      // 对照：await _checkPauseCallback() 仅让步微任务，不能触发 vsync。
-      if ((i + 1) % _submitBatchSize == 0) {
+      // 1) 优先复用 oldRelations 中 URL 未变且本地文件存在的记录
+      final oldRel = oldRelations[candidate.userId];
+      final oldUrl = candidate.mediaType == MediaType.avatar
+          ? oldRel?.avatarUrl
+          : oldRel?.bannerUrl;
+      final oldLocalPath = candidate.mediaType == MediaType.avatar
+          ? oldRel?.avatarLocalPath
+          : oldRel?.bannerLocalPath;
+      final existing = mediaMap[candidate.remoteUrl];
+      final qualityOk =
+          !candidate.isHighQuality || (existing?.isHighQuality ?? true);
+
+      if (oldUrl == candidate.remoteUrl &&
+          oldLocalPath != null &&
+          oldLocalPath.isNotEmpty &&
+          qualityOk &&
+          File(p.join(supportDir, oldLocalPath)).existsSync()) {
+        _addPathToResult(
+          finalPaths,
+          candidate.userId,
+          candidate.mediaType,
+          oldLocalPath,
+        );
+        reused++;
+      } else if (existing != null &&
+          (existing.isHighQuality || !candidate.isHighQuality) &&
+          File(p.join(supportDir, existing.localFilePath)).existsSync()) {
+        // 2) 其次复用 media_history 内存索引中已有的同 URL 媒体
+        _addPathToResult(
+          finalPaths,
+          candidate.userId,
+          candidate.mediaType,
+          existing.localFilePath,
+        );
+        reused++;
+      } else {
+        toDownload.add(candidate);
+      }
+
+      if ((i + 1) % 200 == 0 || i + 1 == candidates.length) {
+        _onProgress?.call(
+          SyncProgress(
+            stage: SyncStage.downloadingMedia,
+            step: SyncStep.checkingMedia,
+            completedItems: i + 1,
+            totalItems: candidates.length,
+          ),
+        );
         await Future.delayed(Duration.zero);
       }
     }
 
-    checkGroup.close();
-    await checkGroup.future;
-
-    // ── 阶段 B：并发下载 ──────────────────────────────────────────────────
-    _log("Found ${toDownload.length} new media items to download.");
+    _log(
+      "Reused $reused cached media items; ${toDownload.length} new items to download.",
+    );
     _onProgress?.call(
       SyncProgress(
         stage: SyncStage.downloadingMedia,
