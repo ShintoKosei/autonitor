@@ -855,15 +855,10 @@ WHERE f.status IS NOT NULL
       }
 
       if (oldU != null && newU != null) {
-        bool readProtected(String? raw) {
-          if (raw == null || raw.isEmpty) return false;
-          try {
-            final map = jsonDecode(raw) as Map;
-            return map['is_protected'] == true;
-          } catch (_) {
-            return false;
-          }
-        }
+        bool readProtected(String? raw) =>
+            raw != null &&
+            (raw.contains('"is_protected":true') ||
+                raw.contains('"is_protected": true'));
 
         final oldP = readProtected(oldU.latestRawJson);
         final newP = readProtected(newU.latestRawJson);
@@ -935,8 +930,12 @@ WHERE f.status IS NOT NULL
         newMap[u.userId] = u;
       }
       final allIds = {...oldMap.keys, ...newMap.keys};
+      var processed = 0;
       for (final id in allIds) {
         classifyPair(oldMap[id], newMap[id]);
+        if (++processed % 40 == 0) {
+          await Future<void>.delayed(Duration.zero);
+        }
       }
       return HistoryCompareResult(
         fromRunId: viewing,
@@ -1007,7 +1006,11 @@ WHERE f.status IS NOT NULL
     for (final h in recentHist) {
       histByUser.putIfAbsent(h.userId, () => []).add(h);
     }
+    var processedLatest = 0;
     for (final u in latestUsers) {
+      if (++processedLatest % 40 == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
       final patches = histByUser[u.userId];
       if (patches == null || patches.isEmpty) {
         // 本次同步新增用户
@@ -1098,7 +1101,7 @@ LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     final file = await appDatabaseFile();
     await file.parent.create(recursive: true);
-    return NativeDatabase(file);
+    return NativeDatabase.createInBackground(file);
   });
 }
 

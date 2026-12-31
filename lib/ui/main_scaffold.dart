@@ -146,9 +146,11 @@ class _MainScaffoldState extends ConsumerState<MainScaffold>
               Expanded(child: pageView),
             ],
           ),
-          Positioned(
-            left: useSideNav ? 96 : 16,
-            bottom: 16,
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            right: 16,
+            bottom: _selectedIndex == 2 ? 84 : 16,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 220),
               switchInCurve: Curves.easeOutCubic,

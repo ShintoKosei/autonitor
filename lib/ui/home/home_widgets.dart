@@ -345,16 +345,46 @@ extension _HomePageWidgets on _HomePageState {
         if (cacheData == null) {
           return _buildNoDataState(context, () {});
         }
-        if (compareMode.isCompareMode && compareAsync.isLoading) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        return _buildDataDisplay(
-          context,
-          cacheData,
-          mediaDir,
-          compareResult: compareMode.isCompareMode
-              ? compareAsync.valueOrNull
-              : null,
+        final l10n = AppLocalizations.of(context)!;
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          child: (compareMode.isCompareMode && compareAsync.isLoading)
+              ? KeyedSubtree(
+                  key: const ValueKey('compare_loading'),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const CircularProgressIndicator(),
+                        const SizedBox(height: 12),
+                        Text(
+                          l10n.compare_with_latest,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : KeyedSubtree(
+                  key: ValueKey(
+                    'compare_data_${compareMode.isCompareMode}_${compareMode.targetRunId ?? ''}',
+                  ),
+                  child: _buildDataDisplay(
+                    context,
+                    cacheData,
+                    mediaDir,
+                    compareResult: compareMode.isCompareMode
+                        ? compareAsync.valueOrNull
+                        : null,
+                  ),
+                ),
         );
       },
     );

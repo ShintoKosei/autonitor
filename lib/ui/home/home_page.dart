@@ -175,7 +175,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     switchOutCurve: Curves.easeInCubic,
                     child: KeyedSubtree(
                       key: ValueKey(
-                        '${activeAccount.id}_${ref.watch(homeCompareModeProvider).isCompareMode}',
+                        '${activeAccount.id}_${ref.watch(homeCompareModeProvider).isCompareMode}_${ref.watch(homeCompareModeProvider).targetRunId ?? ''}',
                       ),
                       child: _buildAccountView(context),
                     ),
@@ -184,7 +184,8 @@ class _HomePageState extends ConsumerState<HomePage> {
               ],
             )
           : _buildNoAccountState(context, widget.onNavigateToAccounts),
-      floatingActionButton: activeAccount == null
+      floatingActionButton:
+          (activeAccount == null || ref.watch(analysisIsRunningProvider))
           ? null
           : FloatingActionButton(
               onPressed: _chooseSyncMode,
