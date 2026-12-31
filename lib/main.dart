@@ -11,6 +11,7 @@ import 'package:autonitor/ui/main_scaffold.dart';
 import 'l10n/app_localizations.dart';
 import 'providers/settings_provider.dart';
 import 'services/database.dart';
+import 'services/scheduled_sync_service.dart';
 import 'package:autonitor/theme/app_theme.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
@@ -27,6 +28,11 @@ Future<void> main() async {
   await initializeDateFormatting();
 
   runApp(const ProviderScope(child: MyApp()));
+}
+
+@pragma('vm:entry-point')
+Future<void> scheduledSyncMain() async {
+  await ScheduledSyncService.runHeadlessScheduledSync();
 }
 
 class MyApp extends ConsumerWidget {

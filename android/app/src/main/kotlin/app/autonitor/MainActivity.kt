@@ -31,6 +31,10 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BACKUP_CHANNEL)
             .setMethodCallHandler { call, result -> handleBackupCall(call, result) }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ScheduledSyncAlarm.CHANNEL)
+            .setMethodCallHandler { call, result ->
+                ScheduledSyncAlarm.handleMethodCall(applicationContext, this, call, result)
+            }
     }
 
     private fun handleBackupCall(call: MethodCall, result: MethodChannel.Result) {

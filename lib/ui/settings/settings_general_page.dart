@@ -80,6 +80,38 @@ Widget _buildGeneralSection(
           }
         },
       ),
+      Builder(
+        builder: (ctx) {
+          final sched = ref.watch(syncScheduleProvider).valueOrNull;
+          final subtitle = (sched == null || !sched.enabled)
+              ? l10n.schedule_off
+              : switch (sched.mode) {
+                  SyncScheduleMode.interval => l10n.schedule_summary_interval(
+                    sched.intervalHours,
+                    sched.intervalMinutes,
+                  ),
+                  SyncScheduleMode.daily => l10n.schedule_summary_daily(
+                    '${sched.hour.toString().padLeft(2, '0')}:${sched.minute.toString().padLeft(2, '0')}',
+                  ),
+                  SyncScheduleMode.weekly => l10n.schedule_weekly,
+                  SyncScheduleMode.monthly => l10n.schedule_monthly,
+                  SyncScheduleMode.customDate => l10n.schedule_custom_date,
+                };
+          return ListTile(
+            leading: Icon(
+              Icons.schedule_rounded,
+              color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+            ),
+            title: Text(l10n.scheduled_sync),
+            subtitle: Text(subtitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              ctx,
+              MaterialPageRoute(builder: (_) => const ScheduledSyncPage()),
+            ),
+          );
+        },
+      ),
     ],
   );
 }

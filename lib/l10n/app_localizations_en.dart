@@ -1088,4 +1088,138 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get protected_unlocked => 'Unlocked (Public)';
+
+  @override
+  String get scheduled_sync => 'Scheduled Sync';
+
+  @override
+  String get schedule_enable => 'Enable scheduled sync';
+
+  @override
+  String get schedule_off => 'Off';
+
+  @override
+  String schedule_next_run(String time) {
+    return 'Next sync: $time';
+  }
+
+  @override
+  String schedule_last_run(String time, String result) {
+    return 'Last: $time ($result)';
+  }
+
+  @override
+  String schedule_saved_next(String time) {
+    return 'Saved. Next sync: $time';
+  }
+
+  @override
+  String get schedule_disabled_saved => 'Scheduled sync disabled';
+
+  @override
+  String get schedule_mode_title => 'Schedule';
+
+  @override
+  String get schedule_interval => 'Interval';
+
+  @override
+  String get schedule_daily => 'Daily';
+
+  @override
+  String get schedule_weekly => 'Weekly';
+
+  @override
+  String get schedule_monthly => 'Monthly';
+
+  @override
+  String get schedule_custom_date => 'Custom date';
+
+  @override
+  String get schedule_hours => 'Hours';
+
+  @override
+  String get schedule_minutes => 'Minutes';
+
+  @override
+  String get schedule_min_interval_hint => 'Minimum interval is 15 minutes';
+
+  @override
+  String get schedule_day_of_month => 'Day of month';
+
+  @override
+  String get schedule_pick_date => 'Pick date';
+
+  @override
+  String get schedule_pick_time => 'Pick time';
+
+  @override
+  String get schedule_not_set => 'Not set';
+
+  @override
+  String get schedule_custom_date_past =>
+      'Please choose a date and time in the future';
+
+  @override
+  String get schedule_target_account => 'Target account';
+
+  @override
+  String get schedule_follow_active_account => 'Follow active account';
+
+  @override
+  String schedule_summary_interval(int hours, int minutes) {
+    return 'Every ${hours}h ${minutes}m';
+  }
+
+  @override
+  String schedule_summary_daily(String time) {
+    return 'Daily at $time';
+  }
+
+  @override
+  String get battery_opt_ignored =>
+      'Battery optimization disabled (background ready)';
+
+  @override
+  String get battery_opt_warning_title => 'Disable battery optimization';
+
+  @override
+  String get battery_opt_dialog_title => 'Disable battery optimization?';
+
+  @override
+  String get battery_opt_dialog_body =>
+      'To ensure scheduled sync wakes up reliably in the background while the app is closed, please exempt Autonitor from battery optimization.';
+
+  @override
+  String get battery_opt_disable_action => 'Open settings';
+
+  @override
+  String get battery_opt_later => 'Not now';
+
+  @override
+  String get exact_alarm_hint =>
+      'Allow exact alarms for on-time scheduled sync';
+
+  @override
+  String get exact_alarm_grant => 'Allow';
+
+  @override
+  String get weekday_mon => 'Mon';
+
+  @override
+  String get weekday_tue => 'Tue';
+
+  @override
+  String get weekday_wed => 'Wed';
+
+  @override
+  String get weekday_thu => 'Thu';
+
+  @override
+  String get weekday_fri => 'Fri';
+
+  @override
+  String get weekday_sat => 'Sat';
+
+  @override
+  String get weekday_sun => 'Sun';
 }

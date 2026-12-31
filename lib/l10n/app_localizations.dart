@@ -2093,6 +2093,246 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unlocked (Public)'**
   String get protected_unlocked;
+
+  /// No description provided for @scheduled_sync.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled Sync'**
+  String get scheduled_sync;
+
+  /// No description provided for @schedule_enable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable scheduled sync'**
+  String get schedule_enable;
+
+  /// No description provided for @schedule_off.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get schedule_off;
+
+  /// No description provided for @schedule_next_run.
+  ///
+  /// In en, this message translates to:
+  /// **'Next sync: {time}'**
+  String schedule_next_run(String time);
+
+  /// No description provided for @schedule_last_run.
+  ///
+  /// In en, this message translates to:
+  /// **'Last: {time} ({result})'**
+  String schedule_last_run(String time, String result);
+
+  /// No description provided for @schedule_saved_next.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. Next sync: {time}'**
+  String schedule_saved_next(String time);
+
+  /// No description provided for @schedule_disabled_saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled sync disabled'**
+  String get schedule_disabled_saved;
+
+  /// No description provided for @schedule_mode_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule'**
+  String get schedule_mode_title;
+
+  /// No description provided for @schedule_interval.
+  ///
+  /// In en, this message translates to:
+  /// **'Interval'**
+  String get schedule_interval;
+
+  /// No description provided for @schedule_daily.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily'**
+  String get schedule_daily;
+
+  /// No description provided for @schedule_weekly.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekly'**
+  String get schedule_weekly;
+
+  /// No description provided for @schedule_monthly.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly'**
+  String get schedule_monthly;
+
+  /// No description provided for @schedule_custom_date.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom date'**
+  String get schedule_custom_date;
+
+  /// No description provided for @schedule_hours.
+  ///
+  /// In en, this message translates to:
+  /// **'Hours'**
+  String get schedule_hours;
+
+  /// No description provided for @schedule_minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Minutes'**
+  String get schedule_minutes;
+
+  /// No description provided for @schedule_min_interval_hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum interval is 15 minutes'**
+  String get schedule_min_interval_hint;
+
+  /// No description provided for @schedule_day_of_month.
+  ///
+  /// In en, this message translates to:
+  /// **'Day of month'**
+  String get schedule_day_of_month;
+
+  /// No description provided for @schedule_pick_date.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick date'**
+  String get schedule_pick_date;
+
+  /// No description provided for @schedule_pick_time.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick time'**
+  String get schedule_pick_time;
+
+  /// No description provided for @schedule_not_set.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get schedule_not_set;
+
+  /// No description provided for @schedule_custom_date_past.
+  ///
+  /// In en, this message translates to:
+  /// **'Please choose a date and time in the future'**
+  String get schedule_custom_date_past;
+
+  /// No description provided for @schedule_target_account.
+  ///
+  /// In en, this message translates to:
+  /// **'Target account'**
+  String get schedule_target_account;
+
+  /// No description provided for @schedule_follow_active_account.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow active account'**
+  String get schedule_follow_active_account;
+
+  /// No description provided for @schedule_summary_interval.
+  ///
+  /// In en, this message translates to:
+  /// **'Every {hours}h {minutes}m'**
+  String schedule_summary_interval(int hours, int minutes);
+
+  /// No description provided for @schedule_summary_daily.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily at {time}'**
+  String schedule_summary_daily(String time);
+
+  /// No description provided for @battery_opt_ignored.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery optimization disabled (background ready)'**
+  String get battery_opt_ignored;
+
+  /// No description provided for @battery_opt_warning_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable battery optimization'**
+  String get battery_opt_warning_title;
+
+  /// No description provided for @battery_opt_dialog_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable battery optimization?'**
+  String get battery_opt_dialog_title;
+
+  /// No description provided for @battery_opt_dialog_body.
+  ///
+  /// In en, this message translates to:
+  /// **'To ensure scheduled sync wakes up reliably in the background while the app is closed, please exempt Autonitor from battery optimization.'**
+  String get battery_opt_dialog_body;
+
+  /// No description provided for @battery_opt_disable_action.
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get battery_opt_disable_action;
+
+  /// No description provided for @battery_opt_later.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get battery_opt_later;
+
+  /// No description provided for @exact_alarm_hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow exact alarms for on-time scheduled sync'**
+  String get exact_alarm_hint;
+
+  /// No description provided for @exact_alarm_grant.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get exact_alarm_grant;
+
+  /// No description provided for @weekday_mon.
+  ///
+  /// In en, this message translates to:
+  /// **'Mon'**
+  String get weekday_mon;
+
+  /// No description provided for @weekday_tue.
+  ///
+  /// In en, this message translates to:
+  /// **'Tue'**
+  String get weekday_tue;
+
+  /// No description provided for @weekday_wed.
+  ///
+  /// In en, this message translates to:
+  /// **'Wed'**
+  String get weekday_wed;
+
+  /// No description provided for @weekday_thu.
+  ///
+  /// In en, this message translates to:
+  /// **'Thu'**
+  String get weekday_thu;
+
+  /// No description provided for @weekday_fri.
+  ///
+  /// In en, this message translates to:
+  /// **'Fri'**
+  String get weekday_fri;
+
+  /// No description provided for @weekday_sat.
+  ///
+  /// In en, this message translates to:
+  /// **'Sat'**
+  String get weekday_sat;
+
+  /// No description provided for @weekday_sun.
+  ///
+  /// In en, this message translates to:
+  /// **'Sun'**
+  String get weekday_sun;
 }
 
 class _AppLocalizationsDelegate

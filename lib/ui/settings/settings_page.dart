@@ -21,6 +21,9 @@ import '../../main.dart';
 import '../../providers/graphql_queryid_provider.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
+import '../../models/sync_schedule.dart';
+import '../../services/scheduled_sync_service.dart';
+import 'subpages/scheduled_sync_page.dart';
 
 // 引入拆分后的各个部分
 part 'settings_widget.dart';

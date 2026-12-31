@@ -1065,6 +1065,137 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get protected_unlocked => '解锁';
+
+  @override
+  String get scheduled_sync => '定时同步';
+
+  @override
+  String get schedule_enable => '启用定时同步';
+
+  @override
+  String get schedule_off => '已关闭';
+
+  @override
+  String schedule_next_run(String time) {
+    return '下次同步：$time';
+  }
+
+  @override
+  String schedule_last_run(String time, String result) {
+    return '上次：$time（$result）';
+  }
+
+  @override
+  String schedule_saved_next(String time) {
+    return '已保存，下次同步时间：$time';
+  }
+
+  @override
+  String get schedule_disabled_saved => '已关闭定时同步';
+
+  @override
+  String get schedule_mode_title => '同步周期';
+
+  @override
+  String get schedule_interval => '间隔';
+
+  @override
+  String get schedule_daily => '每天';
+
+  @override
+  String get schedule_weekly => '每周';
+
+  @override
+  String get schedule_monthly => '每月';
+
+  @override
+  String get schedule_custom_date => '自定义日期';
+
+  @override
+  String get schedule_hours => '小时';
+
+  @override
+  String get schedule_minutes => '分钟';
+
+  @override
+  String get schedule_min_interval_hint => '最小间隔为 15 分钟（系统限制）';
+
+  @override
+  String get schedule_day_of_month => '每月第几日';
+
+  @override
+  String get schedule_pick_date => '选择日期';
+
+  @override
+  String get schedule_pick_time => '选择时间';
+
+  @override
+  String get schedule_not_set => '未设置';
+
+  @override
+  String get schedule_custom_date_past => '请选择晚于当前时间的日期和时间';
+
+  @override
+  String get schedule_target_account => '同步账号';
+
+  @override
+  String get schedule_follow_active_account => '跟随当前账号';
+
+  @override
+  String schedule_summary_interval(int hours, int minutes) {
+    return '每 $hours 小时 $minutes 分钟';
+  }
+
+  @override
+  String schedule_summary_daily(String time) {
+    return '每天 $time';
+  }
+
+  @override
+  String get battery_opt_ignored => '已关闭电池优化（后台刷新正常）';
+
+  @override
+  String get battery_opt_warning_title => '请关闭电池优化';
+
+  @override
+  String get battery_opt_dialog_title => '建议关闭电池优化';
+
+  @override
+  String get battery_opt_dialog_body =>
+      '开启定时同步后，为保证在未打开软件时也能在后台正常唤醒刷新，请将 Autonitor 设为「无限制 / 忽略电池优化」。';
+
+  @override
+  String get battery_opt_disable_action => '去关闭';
+
+  @override
+  String get battery_opt_later => '暂不设置';
+
+  @override
+  String get exact_alarm_hint => '允许精确闹钟可让定时同步更准时';
+
+  @override
+  String get exact_alarm_grant => '去开启';
+
+  @override
+  String get weekday_mon => '周一';
+
+  @override
+  String get weekday_tue => '周二';
+
+  @override
+  String get weekday_wed => '周三';
+
+  @override
+  String get weekday_thu => '周四';
+
+  @override
+  String get weekday_fri => '周五';
+
+  @override
+  String get weekday_sat => '周六';
+
+  @override
+  String get weekday_sun => '周日';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -2128,4 +2259,135 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get protected_unlocked => '解鎖';
+
+  @override
+  String get scheduled_sync => '定時同步';
+
+  @override
+  String get schedule_enable => '啟用定時同步';
+
+  @override
+  String get schedule_off => '已關閉';
+
+  @override
+  String schedule_next_run(String time) {
+    return '下次同步：$time';
+  }
+
+  @override
+  String schedule_last_run(String time, String result) {
+    return '上次：$time（$result）';
+  }
+
+  @override
+  String schedule_saved_next(String time) {
+    return '已儲存，下次同步時間：$time';
+  }
+
+  @override
+  String get schedule_disabled_saved => '已關閉定時同步';
+
+  @override
+  String get schedule_mode_title => '同步週期';
+
+  @override
+  String get schedule_interval => '間隔';
+
+  @override
+  String get schedule_daily => '每天';
+
+  @override
+  String get schedule_weekly => '每週';
+
+  @override
+  String get schedule_monthly => '每月';
+
+  @override
+  String get schedule_custom_date => '自訂日期';
+
+  @override
+  String get schedule_hours => '小時';
+
+  @override
+  String get schedule_minutes => '分鐘';
+
+  @override
+  String get schedule_min_interval_hint => '最小間隔為 15 分鐘（系統限制）';
+
+  @override
+  String get schedule_day_of_month => '每月第幾日';
+
+  @override
+  String get schedule_pick_date => '選擇日期';
+
+  @override
+  String get schedule_pick_time => '選擇時間';
+
+  @override
+  String get schedule_not_set => '未設定';
+
+  @override
+  String get schedule_custom_date_past => '請選擇晚於目前時間的日期與時間';
+
+  @override
+  String get schedule_target_account => '同步帳號';
+
+  @override
+  String get schedule_follow_active_account => '跟隨目前帳號';
+
+  @override
+  String schedule_summary_interval(int hours, int minutes) {
+    return '每 $hours 小時 $minutes 分鐘';
+  }
+
+  @override
+  String schedule_summary_daily(String time) {
+    return '每天 $time';
+  }
+
+  @override
+  String get battery_opt_ignored => '已關閉電池最佳化（背景重新整理正常）';
+
+  @override
+  String get battery_opt_warning_title => '請關閉電池最佳化';
+
+  @override
+  String get battery_opt_dialog_title => '建議關閉電池最佳化';
+
+  @override
+  String get battery_opt_dialog_body =>
+      '開啟定時同步後，為保證在未開啟軟體時也能在背景正常喚醒重新整理，請將 Autonitor 設為「無限制 / 忽略電池最佳化」。';
+
+  @override
+  String get battery_opt_disable_action => '去關閉';
+
+  @override
+  String get battery_opt_later => '暫不設定';
+
+  @override
+  String get exact_alarm_hint => '允許精確鬧鐘可讓定時同步更準時';
+
+  @override
+  String get exact_alarm_grant => '去開啟';
+
+  @override
+  String get weekday_mon => '週一';
+
+  @override
+  String get weekday_tue => '週二';
+
+  @override
+  String get weekday_wed => '週三';
+
+  @override
+  String get weekday_thu => '週四';
+
+  @override
+  String get weekday_fri => '週五';
+
+  @override
+  String get weekday_sat => '週六';
+
+  @override
+  String get weekday_sun => '週日';
 }
