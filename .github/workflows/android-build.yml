@@ -50,16 +50,43 @@ jobs:
           channel: stable
           cache: true
 
-      # 内置网络库 net-rust：为三个 Android ABI 交叉编译（NDK 由 runner 自带，ANDROID_NDK_HOME）。
+      # 非 tag 构建只编 arm64-v8a；发版 tag 编全三架构。
+      - name: Resolve build scope
+        id: build-scope
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "scope=all-abis" >> "$GITHUB_OUTPUT"
+            echo "flutter_target_flags=--split-per-abi" >> "$GITHUB_OUTPUT"
+            echo "stage_abis=arm64-v8a armeabi-v7a x86_64" >> "$GITHUB_OUTPUT"
+            echo "rust_targets=aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android" >> "$GITHUB_OUTPUT"
+          else
+            echo "scope=arm64" >> "$GITHUB_OUTPUT"
+            echo "flutter_target_flags=--split-per-abi --target-platform android-arm64" >> "$GITHUB_OUTPUT"
+            echo "stage_abis=arm64-v8a" >> "$GITHUB_OUTPUT"
+            echo "rust_targets=aarch64-linux-android" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache compiled net-rust .so
+        id: rust-so-cache
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/jniLibs
+          key: net-rust-so-${{ runner.os }}-${{ steps.build-scope.outputs.scope }}-${{ hashFiles('net-rust/Cargo.toml', 'net-rust/Cargo.lock', 'net-rust/src/**') }}
+
+      # 内置网络库 net-rust：仅在 .so 缓存未命中时安装 Rust 并交叉编译。
       - name: Set up Rust
+        if: steps.rust-so-cache.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          targets: ${{ steps.build-scope.outputs.rust_targets }}
 
       - name: Install huacnlee/cargo
+        if: steps.rust-so-cache.outputs.cache-hit != 'true'
         run: curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh -s -- --no-guard
 
       - name: Cache huacnlee/cargo shared target
+        if: steps.rust-so-cache.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cargo/targets
@@ -68,11 +95,13 @@ jobs:
             huacnlee-cargo-${{ runner.os }}-
 
       - name: Cache cargo
+        if: steps.rust-so-cache.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: net-rust
 
       - name: Test native network library
+        if: steps.rust-so-cache.outputs.cache-hit != 'true'
         run: cargo test --manifest-path net-rust/Cargo.toml
 
       - name: Install dependencies
@@ -136,17 +165,18 @@ jobs:
       # 分 ABI 构建：手机只需要 arm64-v8a，单个包比通用包小得多。R8 在 release 默认开启。
       - name: Build Android release APKs (split per ABI)
         env:
+          AUTONITOR_SKIP_RUST_BUILD: ${{ steps.rust-so-cache.outputs.cache-hit == 'true' && 'true' || 'false' }}
           AUTONITOR_STORE_PASSWORD: ${{ secrets.AUTONITOR_STORE_PASSWORD || secrets.AWACAST_STORE_PASSWORD }}
           AUTONITOR_KEY_ALIAS: ${{ secrets.AUTONITOR_KEY_ALIAS || secrets.AWACAST_KEY_ALIAS }}
           AUTONITOR_KEY_PASSWORD: ${{ secrets.AUTONITOR_KEY_PASSWORD || secrets.AWACAST_KEY_PASSWORD }}
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release ${{ steps.build-scope.outputs.flutter_target_flags }}
 
       - name: Stage named APKs & verify signatures
         shell: bash
         run: |
           mkdir -p dist
           APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner | sort -V | tail -n 1)"
-          for abi in arm64-v8a armeabi-v7a x86_64; do
+          for abi in ${{ steps.build-scope.outputs.stage_abis }}; do
             SRC="build/app/outputs/flutter-apk/app-${abi}-release.apk"
             DEST="dist/Autonitor-${APP_VERSION}-${abi}.apk"
             if [ ! -f "$SRC" ]; then

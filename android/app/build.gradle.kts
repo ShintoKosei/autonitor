@@ -115,6 +115,11 @@ val buildRustNet = tasks.register("buildRustNet") {
     outputs.dir(outDir)
 
     doLast {
+        if (System.getenv("AUTONITOR_SKIP_RUST_BUILD") == "true" &&
+            rustNetAbis.all { File(outDir, "$it/libautonitor_net.so").isFile }) {
+            logger.lifecycle("Skipping net-rust build (cached jniLibs present for $rustNetAbis).")
+            return@doLast
+        }
         val isWindows = System.getProperty("os.name").lowercase().contains("win")
         val exe = if (isWindows) ".exe" else ""
         val cmd = if (isWindows) ".cmd" else ""

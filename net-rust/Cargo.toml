@@ -22,7 +22,7 @@ webpki-roots = "1.0"
 # 体积优先：这个库只做网络 I/O，CPU 不是瓶颈。
 [profile.release]
 opt-level = "z"
-lto = "fat"
+lto = "thin"
 codegen-units = 1
 panic = "abort"
 strip = true
