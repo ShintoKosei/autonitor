@@ -1,6 +1,8 @@
 // lib/providers/search_history_provider.dart
+import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/twitter_user.dart';
 
 class SearchHistoryNotifier extends StateNotifier<List<String>> {
   SearchHistoryNotifier() : super([]) {
@@ -53,4 +55,53 @@ class SearchHistoryNotifier extends StateNotifier<List<String>> {
 final searchHistoryProvider =
     StateNotifierProvider<SearchHistoryNotifier, List<String>>((ref) {
       return SearchHistoryNotifier();
+    });
+
+class RecentUsersNotifier extends StateNotifier<List<TwitterUser>> {
+  RecentUsersNotifier() : super([]) {
+    _load();
+  }
+
+  static const String _key = 'search_recent_users_v1';
+  static const int _maxUsers = 12;
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList(_key) ?? const [];
+    final users = <TwitterUser>[];
+    for (final item in raw) {
+      try {
+        final map = jsonDecode(item) as Map;
+        users.add(TwitterUser.fromJson(Map<String, dynamic>.from(map)));
+      } catch (_) {}
+    }
+    state = users;
+  }
+
+  Future<void> addUser(TwitterUser user) async {
+    if (user.restId.isEmpty) return;
+    final list = List<TwitterUser>.from(state)
+      ..removeWhere((u) => u.restId == user.restId)
+      ..insert(0, user);
+    if (list.length > _maxUsers) {
+      list.removeRange(_maxUsers, list.length);
+    }
+    state = list;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _key,
+      list.map((u) => jsonEncode(u.toJson())).toList(),
+    );
+  }
+
+  Future<void> clear() async {
+    state = [];
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_key);
+  }
+}
+
+final recentUsersProvider =
+    StateNotifierProvider<RecentUsersNotifier, List<TwitterUser>>((ref) {
+      return RecentUsersNotifier();
     });

@@ -112,7 +112,7 @@ class AppTheme {
     PageTransitionsTheme? pageTransitionsTheme,
   }) {
     final isLight = colorScheme.brightness == Brightness.light;
-    final hairline = colorScheme.outlineVariant.withValues(alpha: 0.45);
+    final hairline = colorScheme.outlineVariant.withValues(alpha: 0.35);
     return ThemeData(
       useMaterial3: true,
       brightness: colorScheme.brightness,
@@ -132,8 +132,8 @@ class AppTheme {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         color: isLight
-            ? colorScheme.surfaceContainerLowest
-            : colorScheme.surfaceContainerLow,
+            ? colorScheme.surfaceContainerLow
+            : colorScheme.surfaceContainer,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: hairline, width: 0.8),

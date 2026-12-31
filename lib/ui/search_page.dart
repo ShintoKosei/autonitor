@@ -3,9 +3,11 @@ import 'package:autonitor/providers/search_provider.dart';
 import 'package:autonitor/providers/search_history_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
 import '../providers/media_provider.dart';
+import 'components/user_avatar.dart';
 import 'subpages/user/profile/user_detail_page.dart';
 import 'subpages/user/user_list_page.dart';
 
@@ -39,14 +41,21 @@ class SearchPageState extends ConsumerState<SearchPage>
   void initState() {
     super.initState();
     ref.read(searchHistoryProvider);
+    ref.read(recentUsersProvider);
     _searchController.addListener(_onSearchInputChanged);
+    _searchFocusNode.addListener(_onFocusChanged);
     _scrollController.addListener(_onScroll);
+  }
+
+  void _onFocusChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
     _searchController.removeListener(_onSearchInputChanged);
     _searchController.dispose();
+    _searchFocusNode.removeListener(_onFocusChanged);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _searchFocusNode.dispose();
@@ -187,38 +196,97 @@ class SearchPageState extends ConsumerState<SearchPage>
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: SearchBar(
-                    focusNode: _searchFocusNode,
-                    controller: _searchController,
-                    leading: const Icon(Icons.search),
-                    hintText: l10n.search,
-                    onSubmitted: _submitSearch,
-                    trailing: [
-                      if (_searchController.text.isNotEmpty)
-                        IconButton(
-                          icon: const Icon(Icons.clear),
-                          onPressed: () => _searchController.clear(),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                          child: TextField(
+                            focusNode: _searchFocusNode,
+                            controller: _searchController,
+                            textInputAction: TextInputAction.search,
+                            onSubmitted: _submitSearch,
+                            style: theme.textTheme.bodyLarge,
+                            decoration: InputDecoration(
+                              border: InputBorder.none,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                vertical: 11,
+                              ),
+                              hintText: l10n.search,
+                              hintStyle: theme.textTheme.bodyLarge?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                              prefixIcon: Icon(
+                                Icons.search_rounded,
+                                size: 20,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                              prefixIconConstraints: const BoxConstraints(
+                                minWidth: 42,
+                                minHeight: 42,
+                              ),
+                              suffixIcon: _searchController.text.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 18,
+                                      ),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() {
+                                          _currentQuery = '';
+                                          _showHistory = true;
+                                        });
+                                      },
+                                    )
+                                  : null,
+                            ),
+                          ),
                         ),
-
-                      // Filter Icon with optional Badge
+                      ),
+                      const SizedBox(width: 4),
                       IconButton(
                         tooltip: l10n.filter,
                         icon: Badge(
                           isLabelVisible: activeFilterCount > 0,
                           label: Text('$activeFilterCount'),
                           child: Icon(
-                            Icons.tune,
+                            Icons.tune_rounded,
                             color: activeFilterCount > 0
                                 ? theme.colorScheme.primary
-                                : null,
+                                : theme.colorScheme.onSurface,
                           ),
                         ),
                         onPressed: openComplexSearchFilters,
                       ),
+                      if (_searchFocusNode.hasFocus ||
+                          _searchController.text.isNotEmpty)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            minimumSize: const Size(0, 36),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () {
+                            _searchController.clear();
+                            _searchFocusNode.unfocus();
+                            setState(() {
+                              _currentQuery = '';
+                              _showHistory = true;
+                            });
+                          },
+                          child: Text(l10n.cancel),
+                        ),
                     ],
                   ),
                 ),
+                const Divider(height: 1),
                 Expanded(
                   child: _showHistory
                       ? _buildHistoryList(context, theme, l10n)
@@ -238,22 +306,26 @@ class SearchPageState extends ConsumerState<SearchPage>
     AppLocalizations l10n,
   ) {
     final history = ref.watch(searchHistoryProvider);
+    final recentUsers = ref.watch(recentUsersProvider);
+    final mediaDir = ref.watch(appSupportDirProvider).value;
+    final activeAccount = ref.watch(activeAccountProvider);
+    final cs = theme.colorScheme;
 
-    if (history.isEmpty) {
+    if (history.isEmpty && recentUsers.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.history,
+              Icons.search_rounded,
               size: 48,
-              color: theme.colorScheme.surfaceContainerHighest,
+              color: cs.outlineVariant,
             ),
             const SizedBox(height: 16),
             Text(
               l10n.no_recent_searches,
               style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: cs.onSurfaceVariant,
               ),
             ),
           ],
@@ -275,37 +347,153 @@ class SearchPageState extends ConsumerState<SearchPage>
       children: [
         wrapCentered(
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Text(
-              l10n.recent_searches,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.recent_searches,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: l10n.clear_search_history,
+                  icon: Icon(Icons.cancel, size: 22, color: cs.onSurface),
+                  onPressed: () {
+                    ref.read(searchHistoryProvider.notifier).clearHistory();
+                    ref.read(recentUsersProvider.notifier).clear();
+                  },
+                ),
+              ],
             ),
           ),
         ),
+        if (recentUsers.isNotEmpty)
+          wrapCentered(
+            SizedBox(
+              height: 108,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: recentUsers.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 14),
+                itemBuilder: (context, index) {
+                  final user = recentUsers[index];
+                  return SizedBox(
+                    width: 78,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: activeAccount == null
+                          ? null
+                          : () {
+                              ref
+                                  .read(recentUsersProvider.notifier)
+                                  .addUser(user);
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => UserDetailPage(
+                                    user: user,
+                                    ownerId: activeAccount.id,
+                                  ),
+                                ),
+                              );
+                            },
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          UserAvatar(
+                            avatarUrl: user.avatarUrl,
+                            avatarLocalPath: user.avatarLocalPath,
+                            mediaDir: mediaDir,
+                            radius: 26,
+                            heroTag: 'recent_user_${user.restId}',
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  user.name ?? user.screenName ?? '',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: cs.onSurface,
+                                  ),
+                                ),
+                              ),
+                              if (user.isVerified)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 2),
+                                  child: SvgPicture.asset(
+                                    'assets/icon/verified.svg',
+                                    width: 13,
+                                    height: 13,
+                                    colorFilter: const ColorFilter.mode(
+                                      Color(0xFF1DA1F2),
+                                      BlendMode.srcIn,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          Text(
+                            '@${user.screenName ?? ''}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
         ...history.map(
           (term) => wrapCentered(
-            ListTile(
-              leading: const Icon(Icons.history),
-              title: Text(term),
-              trailing: IconButton(
-                icon: const Icon(Icons.close, size: 18),
-                onPressed: () => ref
-                    .read(searchHistoryProvider.notifier)
-                    .removeSearchTerm(term),
-              ),
+            InkWell(
               onTap: () => _submitSearch(term),
-            ),
-          ),
-        ),
-        wrapCentered(const Divider()),
-        wrapCentered(
-          Center(
-            child: TextButton(
-              onPressed: () =>
-                  ref.read(searchHistoryProvider.notifier).clearHistory(),
-              child: Text(l10n.clear_search_history),
+              onLongPress: () => ref
+                  .read(searchHistoryProvider.notifier)
+                  .removeSearchTerm(term),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        term,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        Icons.north_west_rounded,
+                        size: 20,
+                        color: cs.primary,
+                      ),
+                      onPressed: () {
+                        _searchController.text = term;
+                        _searchController.selection = TextSelection.collapsed(
+                          offset: term.length,
+                        );
+                        requestSearchFocus();
+                      },
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -374,40 +562,40 @@ class SearchPageState extends ConsumerState<SearchPage>
             return Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 800),
-                child: Card(
+                child: Column(
                   key: ValueKey(user.restId),
-                  elevation: 0,
-                  margin: EdgeInsets.zero,
-                  color: Colors.transparent,
-                  child: UserListTile(
-                    user: user,
-                    mediaDir: mediaDir,
-                    followingLabel: l10n.following,
-                    isFollower: user.isFollower,
-                    customHeroTag: heroTag,
-                    highlightQuery: _currentQuery,
-                    onTap: () async {
-                      if (_activatingHeroId != null) return;
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    UserListTile(
+                      user: user,
+                      mediaDir: mediaDir,
+                      followingLabel: l10n.following,
+                      isFollower: user.isFollower,
+                      customHeroTag: heroTag,
+                      highlightQuery: _currentQuery,
+                      onTap: () async {
+                        if (_activatingHeroId != null) return;
 
-                      final searchTerm = _searchController.text.trim();
-                      if (searchTerm.isNotEmpty) {
-                        ref
-                            .read(searchHistoryProvider.notifier)
-                            .addSearchTerm(searchTerm);
-                      }
+                        final searchTerm = _searchController.text.trim();
+                        if (searchTerm.isNotEmpty) {
+                          ref
+                              .read(searchHistoryProvider.notifier)
+                              .addSearchTerm(searchTerm);
+                        }
+                        ref.read(recentUsersProvider.notifier).addUser(user);
 
-                      // 在第一个 await 之前使用 context 是安全的
-                      FocusScope.of(context).unfocus();
+                        // 在第一个 await 之前使用 context 是安全的
+                        FocusScope.of(context).unfocus();
 
-                      setState(() => _activatingHeroId = user.restId);
+                        setState(() => _activatingHeroId = user.restId);
 
-                      // 异步间隙 1
-                      await Future.delayed(const Duration(milliseconds: 16));
+                        // 异步间隙 1
+                        await Future.delayed(const Duration(milliseconds: 16));
 
-                      // 修复点：使用 context.mounted 守卫后续对 context 的使用
-                      if (!context.mounted) return;
+                        // 修复点：使用 context.mounted 守卫后续对 context 的使用
+                        if (!context.mounted) return;
 
-                      await Navigator.push(
+                        await Navigator.push(
                         context,
                         MaterialPageRoute(
                           builder: (_) => UserDetailPage(
@@ -428,6 +616,8 @@ class SearchPageState extends ConsumerState<SearchPage>
                       }
                     },
                   ),
+                    const Divider(height: 1),
+                  ],
                 ),
               ),
             );

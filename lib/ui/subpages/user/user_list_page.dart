@@ -627,16 +627,11 @@ class _UserListPageState extends ConsumerState<UserListPage> {
                                           constraints: const BoxConstraints(
                                             maxWidth: 800,
                                           ),
-                                          child: Card(
-                                            elevation: 0,
-                                            margin: EdgeInsets.zero,
-                                            color: Colors.transparent,
-                                            child: _buildListItem(
-                                              context,
-                                              user,
-                                              mediaDir,
-                                              l10n,
-                                            ),
+                                          child: _buildListItem(
+                                            context,
+                                            user,
+                                            mediaDir,
+                                            l10n,
                                           ),
                                         ),
                                       );
@@ -648,16 +643,11 @@ class _UserListPageState extends ConsumerState<UserListPage> {
                                         constraints: const BoxConstraints(
                                           maxWidth: 800,
                                         ),
-                                        child: Card(
-                                          elevation: 0,
-                                          margin: EdgeInsets.zero,
-                                          color: Colors.transparent,
-                                          child: _buildListItem(
-                                            context,
-                                            pagedState.users[index],
-                                            mediaDir,
-                                            l10n,
-                                          ),
+                                        child: _buildListItem(
+                                          context,
+                                          pagedState.users[index],
+                                          mediaDir,
+                                          l10n,
                                         ),
                                       ),
                                     );
