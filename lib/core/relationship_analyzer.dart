@@ -764,7 +764,7 @@ class RelationshipAnalyzer {
           changeType: Value('new_followers_following'),
           timestamp: Value(now),
           userSnapshotJson: Value(
-            jsonEncode(networkData.uniqueUsers[id]!.toJson()),
+            jsonEncode(networkData.userWithRelationships(id).toJson()),
           ),
         ),
       );

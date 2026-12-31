@@ -280,7 +280,8 @@ WHERE CASE WHEN json_valid(reverse_diff_json)
     return (select(followUsersHistory).join([
             leftOuterJoin(
               syncLogs,
-              syncLogs.runId.equalsExp(followUsersHistory.runId),
+              syncLogs.ownerId.equalsExp(followUsersHistory.ownerId) &
+                  syncLogs.runId.equalsExp(followUsersHistory.runId),
             ),
           ])
           ..where(
@@ -496,13 +497,23 @@ WHERE f.status IS NOT NULL
     )..where((tbl) => tbl.id.equals(accountId))).write(companion);
   }
 
-  // 获取指定账号的所有同步记录
-  Stream<List<SyncLogsEntry>> watchSyncLogs(String ownerId) {
-    return (select(syncLogs)
-          ..where((tbl) => tbl.ownerId.equals(ownerId))
-          ..orderBy([(t) => OrderingTerm.desc(t.timestamp)]))
-        .watch();
-  }
+  // Drift persists dates with second precision. Keep reads and destructive
+  // operations in the same order even if two runs finished in one second.
+  SimpleSelectStatement<$SyncLogsTable, SyncLogsEntry> _syncLogQuery(
+    String ownerId,
+  ) => select(syncLogs)
+    // A failed attempt is a log entry, never a restorable snapshot.
+    ..where((t) => t.ownerId.equals(ownerId) & t.status.equals(1))
+    ..orderBy([
+      (t) => OrderingTerm.desc(t.timestamp),
+      (t) => OrderingTerm.desc(t.id),
+    ]);
+
+  Future<List<SyncLogsEntry>> getSyncLogs(String ownerId) =>
+      _syncLogQuery(ownerId).get();
+
+  Stream<List<SyncLogsEntry>> watchSyncLogs(String ownerId) =>
+      _syncLogQuery(ownerId).watch();
 
   // ---------------------------------------------------------------------------
   // 历史快照：切换（非破坏性，可切回）与回滚（破坏性）
@@ -521,9 +532,39 @@ WHERE f.status IS NOT NULL
     );
   }
 
-  /// 当前正在查看的历史 runId；null 表示在最新数据上。
-  Future<String?> viewingRunId(String ownerId) async {
+  Future<void> _ensureHistoryRunLinks() async {
+    await customStatement(
+      'CREATE TABLE IF NOT EXISTS history_run_links ('
+      'anchor INTEGER NOT NULL REFERENCES sync_logs(id) ON DELETE CASCADE, '
+      'run_id TEXT NOT NULL, PRIMARY KEY (anchor, run_id))',
+    );
+    // Some upgraded databases have foreign keys disabled.
+    await customStatement(
+      'CREATE TRIGGER IF NOT EXISTS remove_history_run_links '
+      'AFTER DELETE ON sync_logs BEGIN '
+      'DELETE FROM history_run_links WHERE anchor = OLD.id; END',
+    );
+  }
+
+  /// Called inside the restore transaction. A future switch back to latest
+  /// must never apply backups of users from the previous database.
+  Future<void> resetHistoryForRestore() async {
     await _ensureViewTables();
+    await _ensureHistoryRunLinks();
+    await customStatement('DELETE FROM main.history_view_state');
+    await customStatement('DELETE FROM main.follow_users_view_backup');
+  }
+
+  /// 当前正在查看的历史 runId；null 表示在最新数据上。
+  Future<String?> viewingRunId(String ownerId, {bool readOnly = false}) async {
+    if (readOnly) {
+      final table = await customSelect(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='history_view_state'",
+      ).getSingleOrNull();
+      if (table == null) return null;
+    } else {
+      await _ensureViewTables();
+    }
     final row = await customSelect(
       'SELECT run_id FROM history_view_state WHERE owner_id = ?',
       variables: [Variable<String>(ownerId)],
@@ -544,7 +585,9 @@ WHERE f.status IS NOT NULL
 
   /// 用备份覆盖回 follow_users。用 UPSERT 而不是 DELETE/REPLACE，避免外键级联误删历史。
   Future<void> _restoreFollowUsers(String ownerId) async {
-    final cols = _followUserCols.split(', ').where((c) => c != 'owner_id' && c != 'user_id');
+    final cols = _followUserCols
+        .split(', ')
+        .where((c) => c != 'owner_id' && c != 'user_id');
     final set = cols.map((c) => '$c = excluded.$c').join(', ');
     await customStatement(
       'INSERT INTO follow_users ($_followUserCols) '
@@ -554,113 +597,282 @@ WHERE f.status IS NOT NULL
     );
   }
 
-  /// 把 follow_users 还原成「某次同步结束时」的样子（逐用户回放反向补丁）。
-  /// destructive=false：目标时间点之后才出现的用户只清掉关注/粉丝标志，行保留（切回时由备份恢复）。
-  /// destructive=true：这些用户整行删除。返回已被回放的历史条目 id。
-  Future<List<int>> _applyStateAsOfRun(
+  Future<Set<String>> _runsAfter(
     String ownerId,
-    String targetRunId, {
-    required bool destructive,
-  }) async {
-    final logs = await (select(syncLogs)..where((t) => t.ownerId.equals(ownerId))).get();
-    final runTime = {for (final l in logs) l.runId: l.timestamp};
-    final target = runTime[targetRunId];
-    if (target == null) throw StateError('Unknown sync run: $targetRunId');
-
-    final users = await (select(followUsers)..where((t) => t.ownerId.equals(ownerId))).get();
-    final history =
-        await (select(followUsersHistory)
-              ..where((t) => t.ownerId.equals(ownerId))
-              ..orderBy([
-                (t) => OrderingTerm.desc(t.timestamp),
-                (t) => OrderingTerm.desc(t.id),
-              ]))
-            .get();
-    final byUser = <String, List<FollowUserHistoryEntry>>{};
-    for (final h in history) {
-      byUser.putIfAbsent(h.userId, () => []).add(h);
-    }
-
-    final applied = <int>[];
-    for (final u in users) {
-      final currentRunTs = u.runId == null ? null : runTime[u.runId];
-      // 状态不晚于目标点（或无法判断）：保持不动。
-      if (currentRunTs == null || !currentRunTs.isAfter(target)) continue;
-
-      Map<String, dynamic>? json;
-      try {
-        json = u.latestRawJson == null
-            ? null
-            : Map<String, dynamic>.from(jsonDecode(u.latestRawJson!) as Map);
-      } catch (_) {
-        json = null;
+    List<SyncLogsEntry> logs,
+    String target,
+  ) async {
+    final boundary = logs.indexWhere((log) => log.runId == target);
+    if (boundary < 0) throw StateError('Unknown sync run');
+    if (boundary == 0) return {};
+    final newer = {for (final run in logs.take(boundary)) run.runId};
+    final linked = await customSelect(
+      "SELECT 1 FROM sqlite_master WHERE type='table' AND name='history_run_links'",
+    ).getSingleOrNull();
+    if (linked != null) {
+      final links = await customSelect(
+        'SELECT links.run_id, logs.run_id AS anchor FROM history_run_links links '
+        'JOIN sync_logs logs ON logs.id = links.anchor WHERE logs.owner_id = ?',
+        variables: [Variable<String>(ownerId)],
+      ).get();
+      for (final link in links) {
+        if (newer.contains(link.read<String>('anchor'))) {
+          newer.add(link.read<String>('run_id'));
+        }
       }
+    }
+    return newer;
+  }
 
-      var restored = false;
-      String? restoredRunId = u.runId;
-      final steps = <int>[];
-      if (json != null) {
-        for (final h in byUser[u.userId] ?? const <FollowUserHistoryEntry>[]) {
-          json = applyReversePatch(json!, h.reverseDiffJson);
-          steps.add(h.id);
-          restoredRunId = h.runId;
-          final ts = h.runId == null ? null : runTime[h.runId];
-          if (ts == null || !ts.isAfter(target)) {
-            restored = true;
+  // A patch identifies the previous version's run, not the run during which
+  // the patch was written. A user may also have been unchanged for many runs.
+  // Use the same walk for read-only comparisons, viewing and rollback.
+  Stream<
+    ({
+      FollowUser current,
+      FollowUser? previous,
+      List<FollowUserHistoryEntry> steps,
+    })
+  >
+  _changesSince(
+    String ownerId,
+    List<SyncLogsEntry> logs,
+    String target, {
+    bool readBackup = false,
+  }) async* {
+    final newer = await _runsAfter(ownerId, logs, target);
+    // Only fetch rows changed since the requested run. Keep the number of
+    // parameters below the SQLite limit, including on older devices.
+    final ids = newer.toList();
+    for (var start = 0; start < ids.length; start += 500) {
+      final runs = ids.skip(start).take(500);
+      // A historical view replaces follow_users. Every explicit comparison
+      // still starts from the latest rows, without switching the active view.
+      final table = readBackup ? 'follow_users_view_backup' : 'follow_users';
+      final users = await customSelect(
+        'SELECT $_followUserCols FROM $table WHERE owner_id = ? '
+        'AND run_id IN (${List.filled(runs.length, '?').join(',')}) ORDER BY user_id',
+        variables: [Variable(ownerId), for (final run in runs) Variable(run)],
+      ).map((row) => followUsers.map(row.data)).get();
+      for (var offset = 0; offset < users.length; offset += 500) {
+        final batch = users.skip(offset).take(500);
+        final userIds = batch.map((row) => row.userId);
+        final history =
+            await (select(followUsersHistory)
+                  ..where(
+                    (t) => t.ownerId.equals(ownerId) & t.userId.isIn(userIds),
+                  )
+                  ..orderBy([
+                    (t) => OrderingTerm.desc(t.timestamp),
+                    (t) => OrderingTerm.desc(t.id),
+                  ]))
+                .get();
+        final byUser = <String, List<FollowUserHistoryEntry>>{};
+        for (final h in history) {
+          (byUser[h.userId] ??= []).add(h);
+        }
+
+        for (final user in batch) {
+          final steps = <FollowUserHistoryEntry>[];
+          FollowUser? previous;
+          Map<String, dynamic>? original;
+          Map<String, dynamic>? raw;
+          for (final patch
+              in byUser[user.userId] ?? const <FollowUserHistoryEntry>[]) {
+            // Malformed history must abort a write, never turn an existing
+            // user into a "new" one that a rollback would then delete.
+            original ??=
+                jsonDecode(user.latestRawJson!) as Map<String, dynamic>;
+            raw ??= original;
+            if (jsonDecode(patch.reverseDiffJson) is! Map<String, dynamic>) {
+              throw const FormatException('Invalid history patch');
+            }
+            raw = applyReversePatch(raw, patch.reverseDiffJson)!;
+            steps.add(patch);
+            if (newer.contains(patch.runId)) continue;
+            final state = raw;
+            final latest = original;
+            String? field(String key, String? fallback) =>
+                state.containsKey(key) || latest.containsKey(key)
+                ? state[key] as String?
+                : fallback;
+            final follower = state['is_follower'] as bool? ?? user.isFollower;
+            final following =
+                state['is_following'] as bool? ?? user.isFollowing;
+            // Sort positions aren't in the patches. Keep any known position,
+            // then append restored relationships by the list's userId tie-break.
+            // Suspended/deactivated accounts can retain both flags while hidden.
+            const hidden = {'suspended', 'deactivated'};
+            final unavailable =
+                hidden.contains(state['status']) ||
+                hidden.contains(state['kept_ids_status']);
+            int? rank(bool belongs, int? current) {
+              if (!belongs || unavailable) return null;
+              return current ?? 0x7fffffffffffffff;
+            }
+
+            previous = user.copyWith(
+              latestRawJson: Value(jsonEncode(state)),
+              name: Value(field('name', user.name)),
+              screenName: Value(field('screen_name', user.screenName)),
+              avatarUrl: Value(field('avatar_url', user.avatarUrl)),
+              bannerUrl: Value(field('banner_url', user.bannerUrl)),
+              bio: Value(field('bio', user.bio)),
+              avatarLocalPath: Value(state['avatar_local_path'] as String?),
+              bannerLocalPath: Value(state['banner_local_path'] as String?),
+              isFollower: follower,
+              isFollowing: following,
+              followerSort: Value(rank(follower, user.followerSort)),
+              followingSort: Value(rank(following, user.followingSort)),
+              runId: Value(patch.runId),
+            );
             break;
           }
+          yield (current: user, previous: previous, steps: steps);
         }
       }
+    }
+  }
 
-      if (!restored || json == null) {
-        // 目标时间点还不存在这个用户。
+  Future<List<int>> _applyStateAsOfRun(
+    String ownerId,
+    List<SyncLogsEntry> logs,
+    SyncLogsEntry target, {
+    required bool destructive,
+  }) async {
+    final applied = <int>[];
+    final added = <String>[];
+    final targetTime = target.timestamp;
+    await for (final pair in _changesSince(ownerId, logs, target.runId)) {
+      final user = pair.current;
+      final previous = pair.previous;
+      if (destructive &&
+          pair.steps.isNotEmpty &&
+          pair.steps.last.timestamp.isBefore(targetTime)) {
+        throw StateError(
+          'Cannot undo a change made before the rollback target.',
+        );
+      }
+      if (previous != null) {
         if (destructive) {
-          await (delete(followUsersHistory)..where(
-                (t) => t.ownerId.equals(ownerId) & t.userId.equals(u.userId),
-              ))
-              .go();
-          await (delete(followUsers)..where(
-                (t) => t.ownerId.equals(ownerId) & t.userId.equals(u.userId),
-              ))
-              .go();
-        } else {
-          await (update(followUsers)..where(
-                (t) => t.ownerId.equals(ownerId) & t.userId.equals(u.userId),
-              ))
-              .write(
-            const FollowUsersCompanion(
-              isFollower: Value(false),
-              isFollowing: Value(false),
-            ),
-          );
+          applied.addAll(pair.steps.map((patch) => patch.id));
+          if (pair.steps.last.timestamp == targetTime) {
+            await _removeTiedChanges(previous, user, pair.steps, targetTime);
+          }
         }
-        continue;
+        await update(followUsers).replace(previous);
+      } else if (destructive) {
+        added.add(user.userId);
+        if (added.length == 500) {
+          await _deleteAdditions(ownerId, added, targetTime);
+          added.clear();
+        }
+      } else {
+        // Introduced after the target. Keep the row for the history FK,
+        // without counting it in either direction until we switch back.
+        await (update(followUsers)..where(
+              (t) => t.ownerId.equals(ownerId) & t.userId.equals(user.userId),
+            ))
+            .write(
+              const FollowUsersCompanion(
+                isFollower: Value(false),
+                isFollowing: Value(false),
+              ),
+            );
       }
+    }
+    if (added.isNotEmpty) await _deleteAdditions(ownerId, added, targetTime);
+    return applied;
+  }
 
-      applied.addAll(steps);
-      final j = json;
-      String? s(String k) => j[k] as String?;
-      bool? bl(String k) => j[k] as bool?;
-      await (update(followUsers)..where(
-            (t) => t.ownerId.equals(ownerId) & t.userId.equals(u.userId),
+  // Reports and former names have no run ID. Only remove events supported
+  // by a reverted patch, never all events in the target second.
+  Future<void> _removeTiedChanges(
+    FollowUser previous,
+    FollowUser current,
+    List<FollowUserHistoryEntry> steps,
+    DateTime target,
+  ) async {
+    final before = _comparisonJson(previous.latestRawJson);
+    final after = _comparisonJson(current.latestRawJson);
+    final statuses = {
+      for (final key in ['status', 'kept_ids_status'])
+        if (before[key] != after[key] &&
+            kCumulativeChangeTypes.contains(after[key]))
+          after[key] as String,
+    };
+    if (statuses.isNotEmpty) {
+      await (delete(changeReports)..where(
+            (t) =>
+                t.ownerId.equals(current.ownerId) &
+                t.userId.equals(current.userId) &
+                t.timestamp.equals(target) &
+                t.changeType.isIn(statuses),
           ))
-          .write(
-        FollowUsersCompanion(
-          latestRawJson: Value(jsonEncode(j)),
-          name: Value(s('name')),
-          screenName: Value(s('screen_name')),
-          avatarUrl: Value(s('avatar_url')),
-          bannerUrl: Value(s('banner_url')),
-          bio: Value(s('bio')),
-          avatarLocalPath: Value(s('avatar_local_path')),
-          bannerLocalPath: Value(s('banner_local_path')),
-          isFollower: Value(bl('is_follower') ?? u.isFollower),
-          isFollowing: Value(bl('is_following') ?? u.isFollowing),
-          runId: Value(restoredRunId),
-        ),
+          .go();
+    }
+    for (final patch in steps) {
+      if (patch.timestamp != target) continue;
+      final name = jsonDecode(patch.reverseDiffJson)['screen_name'];
+      if (name is! String) continue;
+      await customStatement(
+        'DELETE FROM screen_name_history WHERE id = ('
+        'SELECT id FROM screen_name_history WHERE owner_id = ? '
+        'AND user_id = ? AND changed_at = ? AND screen_name = ? '
+        'ORDER BY id DESC LIMIT 1)',
+        [
+          current.ownerId,
+          current.userId,
+          target.millisecondsSinceEpoch ~/ 1000,
+          name,
+        ],
       );
     }
-    return applied;
+  }
+
+  // Older clients could advance run_id on a media retry without writing a
+  // patch. An earlier report or rename proves the user already existed.
+  // Check only deletion candidates, using the (owner_id, user_id) indexes.
+  Future<void> _deleteAdditions(
+    String ownerId,
+    List<String> ids,
+    DateTime target,
+  ) async {
+    final reports = select(changeReports)
+      ..where(
+        (t) =>
+            t.ownerId.equals(ownerId) &
+            t.userId.isIn(ids) &
+            t.timestamp.isSmallerThanValue(target),
+      )
+      ..limit(1);
+    final names = select(screenNameHistory)
+      ..where(
+        (t) =>
+            t.ownerId.equals(ownerId) &
+            t.userId.isIn(ids) &
+            t.changedAt.isSmallerThanValue(target),
+      )
+      ..limit(1);
+    if (await reports.getSingleOrNull() != null ||
+        await names.getSingleOrNull() != null) {
+      throw StateError(
+        'Incomplete history. Rollback would remove an existing user.',
+      );
+    }
+    // Rows for a removed addition cannot survive even on a timestamp tie.
+    await (delete(
+      changeReports,
+    )..where((t) => t.ownerId.equals(ownerId) & t.userId.isIn(ids))).go();
+    await (delete(
+      screenNameHistory,
+    )..where((t) => t.ownerId.equals(ownerId) & t.userId.isIn(ids))).go();
+    await (delete(
+      followUsersHistory,
+    )..where((t) => t.ownerId.equals(ownerId) & t.userId.isIn(ids))).go();
+    await (delete(
+      followUsers,
+    )..where((t) => t.ownerId.equals(ownerId) & t.userId.isIn(ids))).go();
   }
 
   /// 非破坏性切换：把查看基准切到某次同步，不删任何数据；切到最新或调用 [switchBackToLatest] 即可恢复。
@@ -670,14 +882,10 @@ WHERE f.status IS NOT NULL
   }) async {
     await _ensureViewTables();
     await transaction(() async {
-      final latest =
-          await (select(syncLogs)
-                ..where((t) => t.ownerId.equals(ownerId))
-                ..orderBy([(t) => OrderingTerm.desc(t.timestamp)])
-                ..limit(1))
-              .getSingleOrNull();
+      final logs = await getSyncLogs(ownerId);
+      final target = logs.singleWhere((run) => run.runId == targetRunId);
       final viewing = await viewingRunId(ownerId);
-      if (latest != null && latest.runId == targetRunId) {
+      if (logs.first.id == target.id) {
         if (viewing != null) await _switchBackInTx(ownerId);
         return;
       }
@@ -686,7 +894,7 @@ WHERE f.status IS NOT NULL
       } else {
         await _backupFollowUsers(ownerId);
       }
-      await _applyStateAsOfRun(ownerId, targetRunId, destructive: false);
+      await _applyStateAsOfRun(ownerId, logs, target, destructive: false);
       await customStatement(
         'INSERT INTO history_view_state (owner_id, run_id) VALUES (?, ?) '
         'ON CONFLICT(owner_id) DO UPDATE SET run_id = excluded.run_id',
@@ -701,10 +909,9 @@ WHERE f.status IS NOT NULL
       'DELETE FROM follow_users_view_backup WHERE owner_id = ?',
       [ownerId],
     );
-    await customStatement(
-      'DELETE FROM history_view_state WHERE owner_id = ?',
-      [ownerId],
-    );
+    await customStatement('DELETE FROM history_view_state WHERE owner_id = ?', [
+      ownerId,
+    ]);
   }
 
   Future<void> switchBackToLatest(String ownerId) async {
@@ -721,56 +928,115 @@ WHERE f.status IS NOT NULL
     await transaction(() async {
       if (await viewingRunId(ownerId) != null) await _switchBackInTx(ownerId);
 
-      final targetLog = await (select(
-        syncLogs,
-      )..where((t) => t.runId.equals(targetRunId))).getSingle();
+      final logs = await getSyncLogs(ownerId);
+      final targetLog = logs.singleWhere((run) => run.runId == targetRunId);
       final targetTime = targetLog.timestamp;
 
       final applied = await _applyStateAsOfRun(
         ownerId,
-        targetRunId,
+        logs,
+        targetLog,
         destructive: true,
       );
       for (var i = 0; i < applied.length; i += 500) {
         final chunk = applied.sublist(i, (i + 500).clamp(0, applied.length));
-        await (delete(followUsersHistory)..where((t) => t.id.isIn(chunk))).go();
+        await (delete(
+          followUsersHistory,
+        )..where((t) => t.ownerId.equals(ownerId) & t.id.isIn(chunk))).go();
       }
 
       await (delete(syncLogs)..where(
-            (t) => t.ownerId.equals(ownerId) & t.timestamp.isBiggerThanValue(targetTime),
+            (t) =>
+                t.ownerId.equals(ownerId) &
+                (t.timestamp.isBiggerThanValue(targetTime) |
+                    (t.timestamp.equals(targetTime) &
+                        t.id.isBiggerThanValue(targetLog.id))),
           ))
           .go();
-      await (delete(changeReports)..where(
-            (t) => t.ownerId.equals(ownerId) & t.timestamp.isBiggerThanValue(targetTime),
-          ))
+      // Each successful sync replaces all transient reports. Cumulative
+      // reports may have survived from an earlier run in the same second.
+      await (delete(changeReports)..where((t) {
+            var later = t.timestamp.isBiggerThanValue(targetTime);
+            if (targetLog.id != logs.first.id) {
+              later =
+                  later |
+                  (t.timestamp.equals(targetTime) &
+                      t.changeType.isIn(kTransientChangeTypes));
+            }
+            return t.ownerId.equals(ownerId) & later;
+          }))
           .go();
       await (delete(screenNameHistory)..where(
-            (t) => t.ownerId.equals(ownerId) & t.changedAt.isBiggerThanValue(targetTime),
+            (t) =>
+                t.ownerId.equals(ownerId) &
+                t.changedAt.isBiggerThanValue(targetTime),
           ))
           .go();
     });
   }
 
-  /// 多选删除同步记录。只删时间线上的条目，不动每个用户的历史补丁链，数据保持一致。
-  /// 最新一次同步和正在查看的那次不允许删除。
+  /// 删除时间线条目，保留用户历史补丁和可回放的先后关系。
   Future<int> deleteSyncLogs({
     required String ownerId,
     required List<String> runIds,
   }) async {
     if (runIds.isEmpty) return 0;
-    final latest =
-        await (select(syncLogs)
-              ..where((t) => t.ownerId.equals(ownerId))
-              ..orderBy([(t) => OrderingTerm.desc(t.timestamp)])
-              ..limit(1))
-            .getSingleOrNull();
-    final viewing = await viewingRunId(ownerId);
-    final ids = runIds.where((r) => r != latest?.runId && r != viewing).toList();
-    if (ids.isEmpty) return 0;
-    return (delete(syncLogs)..where(
-          (t) => t.ownerId.equals(ownerId) & t.runId.isIn(ids),
-        ))
-        .go();
+    return transaction(() async {
+      final logs = await getSyncLogs(ownerId);
+      if (logs.isEmpty) return 0;
+      final viewing = await viewingRunId(ownerId);
+      final requested = runIds.toSet()
+        ..remove(logs.first.runId)
+        ..remove(viewing);
+      if (requested.isEmpty) return 0;
+
+      // The newest remaining run immediately after a removed run is on
+      // exactly the same side of every surviving comparison boundary.
+      // Preserve just that link for referenced IDs, without rewriting users,
+      // their patches or a snapshot currently being viewed.
+      final anchors = <SyncLogsEntry, int>{};
+      var anchor = logs.first.id;
+      for (final log in logs) {
+        if (requested.contains(log.runId)) {
+          anchors[log] = anchor;
+        } else {
+          anchor = log.id;
+        }
+      }
+      if (anchors.isEmpty) return 0;
+      await _ensureHistoryRunLinks();
+      final referenced = await customSelect(
+        'SELECT run_id FROM follow_users WHERE owner_id = ? '
+        'UNION SELECT run_id FROM follow_users_history WHERE owner_id = ? '
+        'UNION SELECT run_id FROM follow_users_view_backup WHERE owner_id = ?',
+        variables: List.filled(3, Variable<String>(ownerId)),
+      ).map((r) => r.readNullable<String>('run_id')).get();
+      final refs = referenced.toSet();
+      for (final entry in anchors.entries) {
+        await customStatement(
+          'UPDATE history_run_links SET anchor = ? WHERE anchor = ?',
+          [entry.value, entry.key.id],
+        );
+        if (refs.contains(entry.key.runId)) {
+          await customStatement(
+            'INSERT INTO history_run_links (anchor, run_id) VALUES (?, ?)',
+            [entry.value, entry.key.runId],
+          );
+        }
+      }
+      final ids = anchors.keys.map((log) => log.id).toList();
+      var deleted = 0;
+      for (var i = 0; i < ids.length; i += 500) {
+        deleted +=
+            await (delete(syncLogs)..where(
+                  (t) =>
+                      t.ownerId.equals(ownerId) &
+                      t.id.isIn(ids.skip(i).take(500)),
+                ))
+                .go();
+      }
+      return deleted;
+    });
   }
 
   /// 对比「当前查看的历史快照 vs 最新」；若当前已在最新数据上，则对比「指定或上一次同步 vs 最新」。
@@ -778,15 +1044,15 @@ WHERE f.status IS NOT NULL
     String ownerId, {
     String? fromRunId,
   }) async {
-    await _ensureViewTables();
-    final logs =
-        await (select(syncLogs)
-              ..where((t) => t.ownerId.equals(ownerId) & t.status.equals(1))
-              ..orderBy([(t) => OrderingTerm.desc(t.timestamp)]))
-            .get();
+    final logs = await getSyncLogs(ownerId);
     if (logs.isEmpty) return null;
-
-    final viewing = await viewingRunId(ownerId);
+    final viewing = await viewingRunId(ownerId, readOnly: true);
+    final previous = logs.firstWhere(
+      (run) => run.runId == (fromRunId ?? viewing),
+      orElse: () => logs.length > 1 ? logs[1] : logs.first,
+    );
+    final latest = logs.first;
+    final profileDiffs = <String, Map<String, dynamic>>{};
     final gainedFollowers = <FollowUser>[];
     final lostFollowers = <FollowUser>[];
     final gainedFollowing = <FollowUser>[];
@@ -810,341 +1076,152 @@ WHERE f.status IS NOT NULL
       'other_reasons': [],
     };
 
-    final profileUpdateDiffJson = <String, String>{};
+    void classifyPair(FollowUser? old, FollowUser current) {
+      final wasF = old?.isFollower ?? false;
+      final nowF = current.isFollower;
+      final wasG = old?.isFollowing ?? false;
+      final nowG = current.isFollowing;
+      if (!wasF && nowF) gainedFollowers.add(current);
+      if (wasF && !nowF) lostFollowers.add(current);
+      if (!wasG && nowG) gainedFollowing.add(current);
+      if (wasG && !nowG) lostFollowing.add(current);
 
-    Map<String, dynamic> decodeRaw(String? raw) {
-      if (raw == null || raw.isEmpty) return const {};
-      try {
-        final decoded = jsonDecode(raw);
-        return decoded is Map ? Map<String, dynamic>.from(decoded) : const {};
-      } catch (_) {
-        return const {};
-      }
-    }
-
-    String formatWorkExpRaw(dynamic value) {
-      if (value is! List) return '';
-      final items = value
-          .whereType<Map>()
-          .map(
-            (e) => e.map((k, v) => MapEntry(k.toString(), v?.toString() ?? '')),
-          )
-          .toList();
-      return TwitterUser.formatWorkExperiences(items);
-    }
-
-    String normalizeStatus(dynamic value) {
-      final s = value?.toString() ?? '';
-      if (s.isEmpty) return 'normal';
-      if (s == 'unknown_error' || s == 'unknown_gql_response') {
-        return 'other_reasons';
-      }
-      return s;
-    }
-
-    void classifyPair(FollowUser? oldU, FollowUser? newU) {
-      final wasF = oldU?.isFollower ?? false;
-      final nowF = newU?.isFollower ?? false;
-      final wasG = oldU?.isFollowing ?? false;
-      final nowG = newU?.isFollowing ?? false;
-      final display = newU ?? oldU;
-      if (display == null) return;
-      if (!wasF && nowF) gainedFollowers.add(display);
-      if (wasF && !nowF) lostFollowers.add(display);
-      if (!wasG && nowG) gainedFollowing.add(display);
-      if (wasG && !nowG) lostFollowing.add(display);
-
-      final oldRaw = oldU != null ? decodeRaw(oldU.latestRawJson) : const <String, dynamic>{};
-      final newRaw = newU != null ? decodeRaw(newU.latestRawJson) : const <String, dynamic>{};
-
-      if (oldU != null && newU != null) {
-        final diffs = <String, Map<String, String?>>{};
-        void checkText(String key, String? o, String? n) {
-          final ot = o?.trim() ?? '';
-          final nt = n?.trim() ?? '';
-          if (ot != nt) {
-            diffs[key] = {'old': o?.trim(), 'new': n?.trim()};
-          }
+      final before = _comparisonJson(old?.latestRawJson);
+      final after = _comparisonJson(current.latestRawJson);
+      if (old != null) {
+        final changes = <String, dynamic>{};
+        void check(String key, Object? from, Object? to) {
+          final a = from is String ? from.trim() : '';
+          final b = to is String ? to.trim() : '';
+          if (a != b) changes[key] = {'old': a, 'new': b};
         }
 
-        checkText('name', oldU.name, newU.name);
-        checkText('screen_name', oldU.screenName, newU.screenName);
-        checkText('bio', oldU.bio, newU.bio);
-        checkText(
-          'location',
-          oldRaw['location']?.toString(),
-          newRaw['location']?.toString(),
+        check(
+          'name',
+          old.name ?? before['name'],
+          current.name ?? after['name'],
         );
-        checkText(
-          'link',
-          oldRaw['link']?.toString(),
-          newRaw['link']?.toString(),
+        check(
+          'screen_name',
+          old.screenName ?? before['screen_name'],
+          current.screenName ?? after['screen_name'],
         );
-        checkText(
+        check('bio', old.bio ?? before['bio'], current.bio ?? after['bio']);
+        check('location', before['location'], after['location']);
+        check('link', before['link'], after['link']);
+        check(
           'professional_category',
-          oldRaw['professional_category']?.toString(),
-          newRaw['professional_category']?.toString(),
+          before['professional_category'],
+          after['professional_category'],
         );
-        checkText(
+        check(
           'work_experiences',
-          formatWorkExpRaw(oldRaw['work_experiences']),
-          formatWorkExpRaw(newRaw['work_experiences']),
+          TwitterUser.formatWorkExperiences(before['work_experiences']),
+          TwitterUser.formatWorkExperiences(after['work_experiences']),
         );
-        if ((oldU.avatarUrl ?? '') != (newU.avatarUrl ?? '')) {
-          diffs['avatar'] = {'old': oldU.avatarUrl, 'new': newU.avatarUrl};
+        check(
+          'avatar',
+          old.avatarUrl ?? before['avatar_url'],
+          current.avatarUrl ?? after['avatar_url'],
+        );
+        check(
+          'banner',
+          old.bannerUrl ?? before['banner_url'],
+          current.bannerUrl ?? after['banner_url'],
+        );
+        if (changes.isNotEmpty) {
+          profileChanged.add(current);
+          profileDiffs[current.userId] = changes;
+          categories['profile_update']!.add(current);
         }
-        if ((oldU.bannerUrl ?? '') != (newU.bannerUrl ?? '')) {
-          diffs['banner'] = {'old': oldU.bannerUrl, 'new': newU.bannerUrl};
+        final wasLocked = before['is_protected'] == true;
+        final locked = after['is_protected'] == true;
+        if (wasLocked != locked) {
+          categories[locked ? 'locked' : 'unlocked']!.add(current);
         }
+      }
 
-        if (diffs.isNotEmpty) {
-          profileChanged.add(newU);
-          categories['profile_update']!.add(newU);
-          final userMap = Map<String, dynamic>.from(newRaw);
-          userMap['rest_id'] ??= newU.userId;
-          userMap['name'] ??= newU.name;
-          userMap['screen_name'] ??= newU.screenName;
-          userMap['avatar_url'] ??= newU.avatarUrl;
-          userMap['is_follower'] = newU.isFollower;
-          userMap['is_following'] = newU.isFollowing;
-          profileUpdateDiffJson[newU.userId] = jsonEncode({
-            'diff': diffs,
-            'user': userMap,
-          });
-        }
-
-        final oldP = oldRaw['is_protected'] == true;
-        final newP = newRaw['is_protected'] == true;
-        if (!oldP && newP) {
-          categories['locked']!.add(newU);
-        } else if (oldP && !newP) {
-          categories['unlocked']!.add(newU);
-        }
-
-        final oldStatus = normalizeStatus(oldRaw['status']);
-        final newStatus = normalizeStatus(newRaw['status']);
-        final oldKept = normalizeStatus(oldRaw['kept_ids_status']);
-        final newKept = normalizeStatus(newRaw['kept_ids_status']);
-
-        if (newStatus != oldStatus) {
-          if (newStatus == 'suspended' ||
-              newStatus == 'deactivated' ||
-              newStatus == 'temporarily_restricted' ||
-              newStatus == 'other_reasons') {
-            categories[newStatus]!.add(display);
-            if ((wasF && !nowF) || (wasG && !nowG)) {
-              return;
-            }
-          } else if (newStatus == 'normal' &&
-              (oldStatus == 'suspended' ||
-                  oldStatus == 'deactivated' ||
-                  oldStatus == 'temporarily_restricted')) {
-            categories['recovered']!.add(display);
-          }
-        } else if (newKept != oldKept) {
-          if (newKept == 'temporarily_restricted' ||
-              newKept == 'other_reasons') {
-            categories[newKept]!.add(display);
-          } else if (newKept == 'normal' &&
-              oldKept == 'temporarily_restricted') {
-            categories['recovered']!.add(display);
+      // Cumulative reports may refer to an intermediate run. Only the
+      // endpoints can establish a status change for this comparison.
+      if (old != null) {
+        final was = _comparisonStatus(before);
+        final now = _comparisonStatus(after);
+        if (was != now) {
+          if (now != null) {
+            categories[now]!.add(current);
+            if ((wasF && !nowF) || (wasG && !nowG)) return;
+          } else if (was != 'other_reasons') {
+            categories['recovered']!.add(current);
           }
         }
       }
 
-      if (!wasF && nowF && !wasG && nowG) {
-        categories['new_followers_following']!.add(display);
-      } else if (!wasF && nowF && wasG && nowG) {
-        categories['be_followed_back']!.add(display);
-      } else if (wasF && nowF && !wasG && nowG) {
-        categories['followed_back']!.add(display);
-      } else if (!wasF && nowF && !nowG) {
-        categories['new_followers_following']!.add(display);
-      }
-
-      if (wasF && !nowF && wasG && !nowG) {
-        categories['mutual_unfollowed']!.add(display);
-      } else if (wasF && !nowF && !wasG && !nowG) {
-        categories['oneway_unfollowed']!.add(display);
-      } else if (wasF && !nowF && nowG) {
-        categories['normal_unfollowed']!.add(display);
+      // Direction and mutuality match the sync analyzer's kept/removed rules.
+      if (!wasF && !wasG && (nowF || nowG)) {
+        categories['new_followers_following']!.add(current);
+      } else if (!wasF && wasG && nowF && nowG) {
+        categories['be_followed_back']!.add(current);
+      } else if (wasF && !wasG && nowF && nowG) {
+        categories['followed_back']!.add(current);
+      } else if (wasF && wasG && nowF != nowG) {
+        categories['oneway_unfollowed']!.add(current);
+      } else if (wasF && wasG && !nowF && !nowG) {
+        categories['mutual_unfollowed']!.add(current);
+      } else if (wasF && !nowF) {
+        categories['normal_unfollowed']!.add(current);
       } else if (wasG && !nowG) {
-        categories['self_unfollowed']!.add(display);
+        categories['self_unfollowed']!.add(current);
       }
     }
 
-    if (viewing != null && fromRunId == null) {
-      final oldRows = await (select(
-        followUsers,
-      )..where((t) => t.ownerId.equals(ownerId))).get();
-      final backupRows = await customSelect(
-        'SELECT $_followUserCols FROM follow_users_view_backup WHERE owner_id = ?',
-        variables: [Variable<String>(ownerId)],
-      ).get();
-      final oldMap = {for (final u in oldRows) u.userId: u};
-      final newMap = <String, FollowUser>{};
-      for (final r in backupRows) {
-        final u = FollowUser(
-          ownerId: r.read<String>('owner_id'),
-          userId: r.read<String>('user_id'),
-          latestRawJson: r.readNullable<String>('latest_raw_json'),
-          name: r.readNullable<String>('name'),
-          screenName: r.readNullable<String>('screen_name'),
-          avatarUrl: r.readNullable<String>('avatar_url'),
-          bannerUrl: r.readNullable<String>('banner_url'),
-          bio: r.readNullable<String>('bio'),
-          avatarLocalPath: r.readNullable<String>('avatar_local_path'),
-          bannerLocalPath: r.readNullable<String>('banner_local_path'),
-          runId: r.readNullable<String>('run_id'),
-          isFollower: r.read<bool>('is_follower'),
-          isFollowing: r.read<bool>('is_following'),
-          followerSort: r.readNullable<int>('follower_sort'),
-          followingSort: r.readNullable<int>('following_sort'),
-        );
-        newMap[u.userId] = u;
-      }
-      final allIds = {...oldMap.keys, ...newMap.keys};
-      var processed = 0;
-      for (final id in allIds) {
-        classifyPair(oldMap[id], newMap[id]);
-        if (++processed % 40 == 0) {
-          await Future<void>.delayed(Duration.zero);
-        }
-      }
-      return HistoryCompareResult(
-        fromRunId: viewing,
-        toRunId: logs.first.runId,
-        isViewingSnapshot: true,
-        gainedFollowers: gainedFollowers,
-        lostFollowers: lostFollowers,
-        gainedFollowing: gainedFollowing,
-        lostFollowing: lostFollowing,
-        profileChanged: profileChanged,
-        categories: categories,
-        profileUpdateDiffJson: profileUpdateDiffJson,
-      );
+    var processed = 0;
+    await for (final pair in _changesSince(
+      ownerId,
+      logs,
+      previous.runId,
+      readBackup: viewing != null,
+    )) {
+      classifyPair(pair.previous, pair.current);
+      if (++processed % 100 == 0) await Future<void>.delayed(Duration.zero);
     }
 
-    // 当前在最新数据：对比指定或最近两次同步
-    if (logs.length < 2) {
-      return HistoryCompareResult(
-        fromRunId: logs.first.runId,
-        toRunId: logs.first.runId,
-        isViewingSnapshot: false,
-        gainedFollowers: gainedFollowers,
-        lostFollowers: lostFollowers,
-        gainedFollowing: gainedFollowing,
-        lostFollowing: lostFollowing,
-        profileChanged: profileChanged,
-        categories: categories,
-        profileUpdateDiffJson: profileUpdateDiffJson,
-      );
-    }
-    final latestRun = logs[0];
-    final prevRun = fromRunId == null
-        ? logs[1]
-        : logs.firstWhere(
-            (l) => l.runId == fromRunId,
-            orElse: () => logs[1],
-          );
-    if (prevRun.runId == latestRun.runId) {
-      return HistoryCompareResult(
-        fromRunId: prevRun.runId,
-        toRunId: latestRun.runId,
-        isViewingSnapshot: false,
-        gainedFollowers: gainedFollowers,
-        lostFollowers: lostFollowers,
-        gainedFollowing: gainedFollowing,
-        lostFollowing: lostFollowing,
-        profileChanged: profileChanged,
-        categories: categories,
-        profileUpdateDiffJson: profileUpdateDiffJson,
-      );
-    }
-    final runTimeById = {for (final l in logs) l.runId: l.timestamp};
-    final latestUsers =
-        await (select(followUsers)..where(
-              (t) => t.ownerId.equals(ownerId),
-            ))
-            .get();
-    final recentHist =
-        await (select(followUsersHistory)
-              ..where(
-                (t) =>
-                    t.ownerId.equals(ownerId) &
-                    t.timestamp.isBiggerThanValue(prevRun.timestamp),
-              )
-              ..orderBy([
-                (t) => OrderingTerm.desc(t.timestamp),
-                (t) => OrderingTerm.desc(t.id),
-              ]))
-            .get();
-    final histByUser = <String, List<FollowUserHistoryEntry>>{};
-    for (final h in recentHist) {
-      histByUser.putIfAbsent(h.userId, () => []).add(h);
-    }
-    var processedLatest = 0;
-    for (final u in latestUsers) {
-      if (++processedLatest % 40 == 0) {
-        await Future<void>.delayed(Duration.zero);
-      }
-      final patches = histByUser[u.userId];
-      if (patches == null || patches.isEmpty) {
-        final userRunTime = u.runId != null ? runTimeById[u.runId!] : null;
-        if (userRunTime != null && userRunTime.isAfter(prevRun.timestamp)) {
-          // 本次同步期间新增用户
-          classifyPair(null, u);
-        }
-        continue;
-      }
-      Map<String, dynamic>? json;
-      try {
-        json = u.latestRawJson == null
-            ? null
-            : Map<String, dynamic>.from(jsonDecode(u.latestRawJson!) as Map);
-      } catch (_) {
-        json = null;
-      }
-      if (json == null) {
-        classifyPair(null, u);
-        continue;
-      }
-      for (final h in patches) {
-        json = applyReversePatch(json!, h.reverseDiffJson);
-      }
-      final j = json!;
-      final oldU = FollowUser(
-        ownerId: u.ownerId,
-        userId: u.userId,
-        latestRawJson: jsonEncode(j),
-        name: j['name'] as String?,
-        screenName: j['screen_name'] as String?,
-        avatarUrl: j['avatar_url'] as String?,
-        bannerUrl: j['banner_url'] as String?,
-        bio: j['bio'] as String?,
-        avatarLocalPath: j['avatar_local_path'] as String?,
-        bannerLocalPath: j['banner_local_path'] as String?,
-        runId: prevRun.runId,
-        isFollower: (j['is_follower'] as bool?) ?? u.isFollower,
-        isFollowing: (j['is_following'] as bool?) ?? u.isFollowing,
-        followerSort: u.followerSort,
-        followingSort: u.followingSort,
-      );
-      classifyPair(oldU, u);
-    }
     return HistoryCompareResult(
-      fromRunId: prevRun.runId,
-      toRunId: latestRun.runId,
-      isViewingSnapshot: false,
+      fromRunId: previous.runId,
+      toRunId: latest.runId,
+      isViewingSnapshot: viewing == previous.runId,
       gainedFollowers: gainedFollowers,
       lostFollowers: lostFollowers,
       gainedFollowing: gainedFollowing,
       lostFollowing: lostFollowing,
       profileChanged: profileChanged,
       categories: categories,
-      profileUpdateDiffJson: profileUpdateDiffJson,
+      profileDiffs: profileDiffs,
     );
   }
+}
+
+Map<String, dynamic> _comparisonJson(String? raw) {
+  if (raw != null) {
+    try {
+      final value = jsonDecode(raw);
+      if (value is Map<String, dynamic>) return value;
+    } on FormatException {
+      // Older imports can still be compared using the indexed columns.
+    }
+  }
+  return const {};
+}
+
+String? _comparisonStatus(Map<String, dynamic> snapshot) {
+  String? reason(Object? value) => switch (value) {
+    'suspended' ||
+    'deactivated' ||
+    'temporarily_restricted' ||
+    'other_reasons' => value as String,
+    'unknown_error' || 'unknown_gql_response' => 'other_reasons',
+    _ => null,
+  };
+  return reason(snapshot['status']) ?? reason(snapshot['kept_ids_status']);
 }
 
 class HistoryCompareResult {
@@ -1157,9 +1234,27 @@ class HistoryCompareResult {
   final List<FollowUser> lostFollowing;
   final List<FollowUser> profileChanged;
   final Map<String, List<FollowUser>> categories;
-  final Map<String, String> profileUpdateDiffJson;
+  final Map<String, Map<String, dynamic>> profileDiffs;
 
-  const HistoryCompareResult({
+  // The Flutter card expects a serialized report. Produce it lazily from
+  // the same ending row and field changes used by paged native comparisons.
+  late final Map<String, String> profileUpdateDiffJson = {
+    for (final row in profileChanged)
+      row.userId: jsonEncode({
+        'diff': profileDiffs[row.userId],
+        'user': {
+          ..._comparisonJson(row.latestRawJson),
+          'rest_id': row.userId,
+          if (row.name != null) 'name': row.name,
+          if (row.screenName != null) 'screen_name': row.screenName,
+          if (row.avatarUrl != null) 'avatar_url': row.avatarUrl,
+          'is_follower': row.isFollower,
+          'is_following': row.isFollowing,
+        },
+      }),
+  };
+
+  HistoryCompareResult({
     required this.fromRunId,
     required this.toRunId,
     required this.isViewingSnapshot,
@@ -1169,7 +1264,7 @@ class HistoryCompareResult {
     required this.lostFollowing,
     required this.profileChanged,
     this.categories = const {},
-    this.profileUpdateDiffJson = const {},
+    this.profileDiffs = const {},
   });
 
   bool get isEmpty =>
@@ -1177,7 +1272,8 @@ class HistoryCompareResult {
       lostFollowers.isEmpty &&
       gainedFollowing.isEmpty &&
       lostFollowing.isEmpty &&
-      profileChanged.isEmpty;
+      profileChanged.isEmpty &&
+      categories.values.every((users) => users.isEmpty);
 }
 
 LazyDatabase _openConnection() {

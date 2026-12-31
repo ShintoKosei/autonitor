@@ -53,6 +53,7 @@ class HistoryRepository {
                       expression: tbl.timestamp,
                       mode: OrderingMode.desc,
                     ),
+                    (tbl) => OrderingTerm.desc(tbl.id),
                   ]))
                 .get();
         historyEntriesForIsolate = historyEntries
@@ -75,27 +76,25 @@ class HistoryRepository {
 
       if (user != null && latestRawJson != null) {
         // [修复] 获取当前 User 主表状态对应的业务时间戳 (SyncLogs)
-        final currentRunLog = await (_db.select(
-          _db.syncLogs,
-        )..where((t) => t.runId.equals(user.runId ?? ''))).getSingleOrNull();
-
-        currentStateTs =
-            currentRunLog?.timestamp.millisecondsSinceEpoch ??
-            await _getLatestSyncTimestamp(ownerId);
+        currentStateTs = await _timestampForRun(ownerId, user.runId);
 
         // [修复] 联表查询：获取历史记录及其对应的业务时间戳
         final query =
             _db.select(_db.followUsersHistory).join([
                 leftOuterJoin(
                   _db.syncLogs,
-                  _db.syncLogs.runId.equalsExp(_db.followUsersHistory.runId),
+                  _db.syncLogs.ownerId.equals(ownerId) &
+                      _db.syncLogs.runId.equalsExp(_db.followUsersHistory.runId),
                 ),
               ])
               ..where(
                 _db.followUsersHistory.ownerId.equals(ownerId) &
                     _db.followUsersHistory.userId.equals(userId),
               )
-              ..orderBy([OrderingTerm.desc(_db.syncLogs.timestamp)]);
+              ..orderBy([
+                OrderingTerm.desc(_db.followUsersHistory.timestamp),
+                OrderingTerm.desc(_db.followUsersHistory.id),
+              ]);
 
         final rows = await query.get();
 
@@ -168,6 +167,7 @@ class HistoryRepository {
                       expression: tbl.timestamp,
                       mode: OrderingMode.desc,
                     ),
+                    (tbl) => OrderingTerm.desc(tbl.id),
                   ]))
                 .get();
         historyEntriesForIsolate = historyEntries
@@ -200,6 +200,7 @@ class HistoryRepository {
                       expression: tbl.timestamp,
                       mode: OrderingMode.desc,
                     ),
+                    (tbl) => OrderingTerm.desc(tbl.id),
                   ]))
                 .get();
         historyEntriesForIsolate = historyEntries
@@ -300,6 +301,7 @@ class HistoryRepository {
     AppSettings settings, {
     int page = 1,
     int pageSize = 20,
+    bool includeMediaPaths = true,
     String? filterField, // [新增]
   }) async {
     String? latestRawJson;
@@ -321,6 +323,7 @@ class HistoryRepository {
                       expression: tbl.timestamp,
                       mode: OrderingMode.desc,
                     ),
+                    (tbl) => OrderingTerm.desc(tbl.id),
                   ]))
                 .get();
 
@@ -346,27 +349,25 @@ class HistoryRepository {
 
       if (currentUser != null && latestRawJson != null) {
         // [修复] 获取当前状态的时间锚点
-        final currentRunLog =
-            await (_db.select(_db.syncLogs)
-                  ..where((t) => t.runId.equals(currentUser.runId ?? '')))
-                .getSingleOrNull();
-        currentStateTs =
-            currentRunLog?.timestamp.millisecondsSinceEpoch ??
-            await _getLatestSyncTimestamp(ownerId);
+        currentStateTs = await _timestampForRun(ownerId, currentUser.runId);
 
         // [修复] 联表查询：提取 RunID 和 Log Timestamp
         final query =
             _db.select(_db.followUsersHistory).join([
                 leftOuterJoin(
                   _db.syncLogs,
-                  _db.syncLogs.runId.equalsExp(_db.followUsersHistory.runId),
+                  _db.syncLogs.ownerId.equals(ownerId) &
+                      _db.syncLogs.runId.equalsExp(_db.followUsersHistory.runId),
                 ),
               ])
               ..where(
                 _db.followUsersHistory.ownerId.equals(ownerId) &
                     _db.followUsersHistory.userId.equals(userId),
               )
-              ..orderBy([OrderingTerm.desc(_db.syncLogs.timestamp)]);
+              ..orderBy([
+                OrderingTerm.desc(_db.followUsersHistory.timestamp),
+                OrderingTerm.desc(_db.followUsersHistory.id),
+              ]);
 
         final rows = await query.get();
 
@@ -394,8 +395,9 @@ class HistoryRepository {
       return HistoryPagedResult(snapshots: [], totalCount: 0);
     }
 
-    final mediaHistory =
-        await (_db.select(_db.mediaHistory)..orderBy([
+    final mediaHistory = !includeMediaPaths
+        ? const <MediaHistoryEntry>[]
+        : await (_db.select(_db.mediaHistory)..orderBy([
               (tbl) =>
                   OrderingTerm(expression: tbl.id, mode: OrderingMode.desc),
             ]))
@@ -411,7 +413,6 @@ class HistoryRepository {
     }).toList();
 
     final payload = <String, dynamic>{
-      'settings': settings.toJson(),
       'userId': userId,
       'latestRawJson': latestRawJson,
       'currentStateTimestampMs': currentStateTs, // 传递给 Worker
@@ -488,6 +489,32 @@ class HistoryRepository {
     }
 
     return HistoryPagedResult(snapshots: snapshots, totalCount: totalCount);
+  }
+
+  // Media is cached globally by URL. Query only the URLs referenced by
+  // these profiles, in bounded batches, instead of looking up each edit.
+  Future<List<MediaHistoryEntry>> mediaForUrls(Set<String> urls) async {
+    final rows = <MediaHistoryEntry>[];
+    final keys = urls.toList();
+    for (var start = 0; start < keys.length; start += 400) {
+      final query = _db.select(_db.mediaHistory)
+        ..where((m) => m.remoteUrl.isIn(keys.skip(start).take(400)))
+        ..orderBy([(m) => OrderingTerm.desc(m.id)]);
+      rows.addAll(await query.get());
+    }
+    return rows;
+  }
+
+  Future<int?> _timestampForRun(String ownerId, String? runId) async {
+    if (runId != null && runId.isNotEmpty) {
+      final query = _db.select(_db.syncLogs)
+        ..where((t) => t.ownerId.equals(ownerId) & t.runId.equals(runId))
+        ..orderBy([(t) => OrderingTerm.desc(t.timestamp)])
+        ..limit(1);
+      final log = await query.getSingleOrNull();
+      if (log != null) return log.timestamp.millisecondsSinceEpoch;
+    }
+    return _getLatestSyncTimestamp(ownerId);
   }
 
   /// Returns the persisted business time for the newest completed sync.

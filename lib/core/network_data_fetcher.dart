@@ -25,6 +25,13 @@ class NetworkFetchResult {
     this.workExperienceFallbackIds = const {},
     this.skippedEnrichmentIds = const {},
   });
+
+  /// The two complete membership lists take precedence over flags from
+  /// individual profiles, both in report snapshots and in the current rows.
+  TwitterUser userWithRelationships(String id) => uniqueUsers[id]!.copyWith(
+    isFollower: followerIds.contains(id),
+    isFollowing: followingIds.contains(id),
+  );
 }
 
 class NetworkDataFetcher {

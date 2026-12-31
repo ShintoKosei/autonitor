@@ -222,21 +222,9 @@ _PrepareDataResult _prepareDatabaseData(_PrepareDataParams params) {
   // 主处理循环：计算 diff、收集 changedUserIds、构建 companions / history
   // -------------------------------------------------------------------------
   for (final id in allUsers.keys) {
-    var newUser = allUsers[id]!; // 变更为 var 以便更新
-
-    // [Fix] 核心修复：强制使用 NetworkDataFetcher 的 Sets 作为权威来源
-    // 防止因为 TwitterUser 对象的原始 JSON 解析不完整导致的状态不一致
-    // 只有在 uniqueUsers 中存在的（即本次网络获取到的）用户才应用此逻辑
-    if (params.networkData.uniqueUsers.containsKey(id)) {
-      final bool realIsFollower = params.networkData.followerIds.contains(id);
-      final bool realIsFollowing = params.networkData.followingIds.contains(id);
-
-      // 更新 newUser 对象，确保后续生成的 JSON 和 Companion 状态一致
-      newUser = newUser.copyWith(
-        isFollower: realIsFollower,
-        isFollowing: realIsFollowing,
-      );
-    }
+    var newUser = params.networkData.uniqueUsers.containsKey(id)
+        ? params.networkData.userWithRelationships(id)
+        : allUsers[id]!;
 
     final oldRel = params.oldRelationsMap[id];
 
@@ -292,9 +280,19 @@ _PrepareDataResult _prepareDatabaseData(_PrepareDataParams params) {
     }
 
     final newJson = jsonEncode(newUser.toJson());
-    final diff = oldRel != null
+    var diff = oldRel != null
         ? calculateReverseDiff(newJson, oldRel.latestRawJson)
         : null;
+    // Imported rows may have relationship columns but no previous JSON.
+    // Never turn a known existing user into an addition during rollback.
+    if (oldRel != null && diff == null &&
+        (oldRel.isFollowing != newUser.isFollowing ||
+            oldRel.isFollower != newUser.isFollower)) {
+      diff = jsonEncode({
+        'is_following': oldRel.isFollowing,
+        'is_follower': oldRel.isFollower,
+      });
+    }
 
     // Write a recovered path even if the profile JSON did not change. Without
     // this, a successful retry for a URL with a missing local path is lost.
@@ -308,13 +306,7 @@ _PrepareDataResult _prepareDatabaseData(_PrepareDataParams params) {
         (downloadedBanner != null &&
             downloadedBanner != oldRel?.bannerLocalPath);
 
-    // dataChanged：显式只与语义变化相关（不包含 media/localPath）
-    final bool dataChanged =
-        oldRel == null ||
-        (diff != null && diff.isNotEmpty) ||
-        hasMediaPathUpdate ||
-        oldRel.isFollowing != newUser.isFollowing ||
-        oldRel.isFollower != newUser.isFollower;
+    final bool dataChanged = oldRel == null || diff != null || hasMediaPathUpdate;
 
     final bool sortChanged =
         oldRel != null &&
@@ -326,8 +318,9 @@ _PrepareDataResult _prepareDatabaseData(_PrepareDataParams params) {
       continue;
     }
 
-    // 2) 如果 dataChanged 为 true，则这是“语义变化”，将 userId 收入 changedUserIds
-    if (dataChanged) {
+    // A cache-only retry has no reverse patch. Moving its run ID would
+    // make the user look newly added when viewing or rolling back history.
+    if (oldRel == null || diff != null) {
       changedUserIds.add(id);
     }
 
