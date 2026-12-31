@@ -8,31 +8,52 @@ import '../models/sync_progress.dart';
 class SyncProgressMeter {
   static const _waitShare = 0.1;
 
-  /// Rough share of a sync's duration at which each stage starts and ends.
+  /// Only stages emitted by DataProcessor, in pipeline order. Profile refresh
+  /// and reading the local relationships now run alongside initialization.
   static const _stages = <SyncStage, (double, double)>{
     SyncStage.preparing: (0, 0.01),
-    SyncStage.initializingServices: (0.01, 0.03),
-    SyncStage.refreshingProfile: (0.03, 0.04),
-    SyncStage.loadingExistingData: (0.04, 0.05),
+    SyncStage.initializingServices: (0.01, 0.05),
     SyncStage.fetchingNetwork: (0.05, 0.75),
     SyncStage.analyzingChanges: (0.75, 0.85),
     SyncStage.downloadingMedia: (0.85, 0.95),
     SyncStage.savingResults: (0.95, 0.98),
     SyncStage.finalizing: (0.98, 1),
-    SyncStage.completed: (1, 1),
   };
+  static final stages = List<String>.unmodifiable(
+    _stages.keys.map((stage) => stage.name),
+  );
 
   double _work = 0;
   double _finishedWaits = 0;
   double _currentWait = 0;
   final _lists = <SyncStep, double>{};
+  SyncProgress _current = const SyncProgress(stage: SyncStage.preparing);
+  int _stageIndex = 0;
+  bool _complete = false;
 
-  double get fraction =>
-      _work * (1 - _waitShare) + _finishedWaits + _currentWait;
+  SyncProgress get current => _current;
+  int get stageIndex => _stageIndex;
+
+  double get fraction => _complete
+      ? 1.0
+      : (_work * (1 - _waitShare) + _finishedWaits + _currentWait).clamp(
+          0.0,
+          0.99,
+        );
 
   void update(SyncProgress progress) {
+    if (progress.stage == SyncStage.completed) {
+      _complete = true;
+      return;
+    }
     final range = _stages[progress.stage];
-    if (range == null) return; // failed / stopped
+    if (range == null || _complete) return;
+    // The parallel query-ID lookup can finish after follower pages arrive.
+    // Keep the last active step, its counters and its batch together.
+    final index = stages.indexOf(progress.stage.name);
+    if (index < _stageIndex) return;
+    _stageIndex = index;
+    _current = progress;
     final (start, end) = range;
     final value = start + (end - start) * _within(progress);
     if (value > _work) _work = value;
@@ -53,8 +74,7 @@ class SyncProgressMeter {
   /// [elapsed] is how much of the current wait has passed, from 0 to 1. Each
   /// wait may use half of what is left, so any number of waits fits.
   void updateWait(double elapsed) {
-    final value =
-        (_waitShare - _finishedWaits) / 2 * elapsed.clamp(0.0, 1.0);
+    final value = (_waitShare - _finishedWaits) / 2 * elapsed.clamp(0.0, 1.0);
     if (value > _currentWait) _currentWait = value;
   }
 

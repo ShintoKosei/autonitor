@@ -94,6 +94,18 @@ class AnalysisService extends StateNotifier<AnalysisState>
   /// 每次启动或立即终止时自增，确保已终止任务的残留回调不会覆盖新状态。
   int _activeRunToken = 0;
 
+  // A monotonically increasing cursor survives both log rotation and the
+  // start of a new sync. Keep only one copy of the messages, in state.log.
+  int _logCursor = 0;
+  int get logCursor => _logCursor;
+
+  List<String> _appendLog(String message) {
+    _logCursor++;
+    const limit = 500;
+    final log = [...state.log, message];
+    return log.length > limit ? log.sublist(log.length - limit) : log;
+  }
+
   /// iOS 即将挂起应用时关闭，回到前台时打开。与 [_pauseLock] 相互独立：
   /// 回到前台不能解除用户自己按下的暂停。
   Completer<void>? _suspendGate;
@@ -105,6 +117,7 @@ class AnalysisService extends StateNotifier<AnalysisState>
   /// iOS 26+：系统允许应用在后台继续运行。
   bool _isContinued = false;
   SyncProgressMeter _progressMeter = SyncProgressMeter();
+  SyncProgressMeter get progressMeter => _progressMeter;
   DateTime _lastProgressReport = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// 正在等待的限流截止时间；多个并发请求可能同时在等。
@@ -203,10 +216,9 @@ class AnalysisService extends StateNotifier<AnalysisState>
     }
     _pauseLock = null;
     _openSuspendGate();
-    final log = [...state.log, 'Analysis stopped by user.'];
     state = AnalysisState(
       status: AnalysisStatus.stopped,
-      log: log.length > 500 ? log.sublist(1) : log,
+      log: _appendLog('Analysis stopped by user.'),
       progress: const SyncProgress(stage: SyncStage.stopped),
     );
     if (Platform.isAndroid) {
@@ -267,7 +279,6 @@ class AnalysisService extends StateNotifier<AnalysisState>
     _iosSessionActive = true;
     _inBackground = false;
     _isContinued = false;
-    _progressMeter = SyncProgressMeter();
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -315,7 +326,9 @@ class AnalysisService extends StateNotifier<AnalysisState>
   void _reportProgress(String subtitle) {
     if (!_iosSessionActive) return;
     final now = DateTime.now();
-    if (now.difference(_lastProgressReport) < const Duration(seconds: 1)) return;
+    if (now.difference(_lastProgressReport) < const Duration(seconds: 1)) {
+      return;
+    }
     _lastProgressReport = now;
     unawaited(_iosSession.updateProgress(_progressMeter.fraction, subtitle));
   }
@@ -335,18 +348,26 @@ class AnalysisService extends StateNotifier<AnalysisState>
     _suspendGate = null;
   }
 
+  // Parallel requests can reset at different times. The foreground timer
+  // and the system reminder must agree on when all of them can continue.
+  DateTime? get _latestReset => _rateLimitWaits.isEmpty
+      ? null
+      : _rateLimitWaits.reduce((a, b) => a.isAfter(b) ? a : b);
+
   /// 挂起后 Dart 计时器会冻结，所以由系统在限流解除时提醒用户回来。
   void _updateRateLimitReminder() {
     if (!_iosSessionActive) return;
-    final waits = _rateLimitWaits.where((t) => t.isAfter(DateTime.now()));
-    if (_suspendGate == null || waits.isEmpty) {
+    final reset = _latestReset;
+    if (_suspendGate == null ||
+        reset == null ||
+        !reset.isAfter(DateTime.now())) {
       unawaited(_iosSession.cancelRateLimitReset());
       return;
     }
     // 取最晚的一个：那时所有请求都可以继续。
     unawaited(
       _iosSession.scheduleRateLimitReset(
-        waits.reduce((a, b) => a.isAfter(b) ? a : b),
+        reset,
         _notificationTitle,
         _rateLimitResetText,
       ),
@@ -361,6 +382,7 @@ class AnalysisService extends StateNotifier<AnalysisState>
 
   @visibleForTesting
   void debugStartRun() {
+    _progressMeter = SyncProgressMeter();
     state = AnalysisState(status: AnalysisStatus.running);
     _attachIosSession();
   }
@@ -376,35 +398,43 @@ class AnalysisService extends StateNotifier<AnalysisState>
       _waitForRateLimit(resetAt);
 
   Future<void> _waitForRateLimit(DateTime resetAt) async {
+    final run = _activeRunToken;
     _rateLimitWaits.add(resetAt);
     // 应用已在后台时，进行中的请求仍可能返回 429。
     if (_suspendGate != null) _updateRateLimitReminder();
     try {
       await _countDownRateLimit(resetAt);
     } finally {
-      _rateLimitWaits.remove(resetAt);
-      if (_rateLimitWaits.isEmpty) _progressMeter.finishWait();
+      if (run == _activeRunToken && mounted) {
+        _rateLimitWaits.remove(resetAt);
+        if (_rateLimitWaits.isEmpty) _progressMeter.finishWait();
+        _publishRateLimit();
+      }
     }
   }
 
-  Future<void> _countDownRateLimit(DateTime resetAt) async {
+  void _publishRateLimit() {
     state = AnalysisState(
       status: state.status,
       log: state.log,
       progress: state.progress,
-      rateLimitResetAt: resetAt,
+      rateLimitResetAt: _latestReset,
     );
+  }
+
+  Future<void> _countDownRateLimit(DateTime resetAt) async {
+    _publishRateLimit();
     final startedAt = DateTime.now();
-    final local = resetAt.toLocal();
-    final resetTime =
-        '${local.hour.toString().padLeft(2, '0')}:'
-        '${local.minute.toString().padLeft(2, '0')}';
     while (true) {
       await _workerCheckPoint();
       final remaining = resetAt.difference(DateTime.now());
       if (remaining <= Duration.zero) break;
       final total = resetAt.difference(startedAt).inMilliseconds;
       _progressMeter.updateWait(1 - remaining.inMilliseconds / total);
+      final local = (_latestReset ?? resetAt).toLocal();
+      final resetTime =
+          '${local.hour.toString().padLeft(2, '0')}:'
+          '${local.minute.toString().padLeft(2, '0')}';
       _reportProgress(_rateLimitedText?.call(resetTime) ?? '');
       final delay = remaining > const Duration(seconds: 1)
           ? const Duration(seconds: 1)
@@ -418,18 +448,8 @@ class AnalysisService extends StateNotifier<AnalysisState>
       await _workerCheckPoint();
       // Trigger a UI refresh for the visible countdown without changing the
       // active operation or resuming the blocked request early.
-      state = AnalysisState(
-        status: state.status,
-        log: state.log,
-        progress: state.progress,
-        rateLimitResetAt: resetAt,
-      );
+      _publishRateLimit();
     }
-    state = AnalysisState(
-      status: state.status,
-      log: state.log,
-      progress: state.progress,
-    );
   }
 
   // 重置状态（UI返回时调用）
@@ -439,14 +459,31 @@ class AnalysisService extends StateNotifier<AnalysisState>
     }
   }
 
+  AppLocalizations _headlessLocalizations() {
+    // The native iOS host runs this service without a Flutter view.
+    final preferred = _ref.read(settingsProvider).valueOrNull?.locale;
+    return lookupAppLocalizations(
+      basicLocaleListResolution(
+        preferred == null
+            ? WidgetsBinding.instance.platformDispatcher.locales
+            : [preferred],
+        AppLocalizations.supportedLocales,
+      ),
+    );
+  }
+
   Future<void> runAnalysis(
     Account accountToProcess,
-    SyncFetchMode syncFetchMode,
-  ) async {
+    SyncFetchMode syncFetchMode, {
+    bool scheduled = false,
+  }) async {
     if (state.isProcessing) return;
+    // Scheduled runs have no Live Activity and still need a fresh meter.
+    _progressMeter = SyncProgressMeter();
     final context = navigatorKey.currentContext;
-    if (context == null) return;
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context == null
+        ? _headlessLocalizations()
+        : AppLocalizations.of(context)!;
     final int runToken = ++_activeRunToken;
     _stopSignal = Completer<void>();
 
@@ -479,14 +516,12 @@ class AnalysisService extends StateNotifier<AnalysisState>
       status: AnalysisStatus.running,
       progress: const SyncProgress(stage: SyncStage.preparing),
     );
-    await _beginIosSession(l10n, accountToProcess.screenName ?? 'Unknown');
-
     void logCallback(String message) {
       if (runToken != _activeRunToken) return;
+      message = redactPrivateLog(message);
       // Keep diagnostics available without allowing a long-running sync to
       // repeatedly copy an unbounded list and stall the visual progress UI.
-      final log = [...state.log, message];
-      state = state.copyWith(log: log.length > 500 ? log.sublist(1) : log);
+      state = state.copyWith(log: _appendLog(message));
       // 同步过程日志不是 logger 输出的，单独并入统一日志流，
       // 这样"查看日志"和"导出日志"都能拿到完整的同步记录。
       globalLogHistoryNotifier.addLog('[sync] $message');
@@ -494,14 +529,19 @@ class AnalysisService extends StateNotifier<AnalysisState>
 
     void progressCallback(SyncProgress progress) {
       if (runToken != _activeRunToken) return;
-      state = state.copyWith(progress: progress);
       _progressMeter.update(progress);
+      state = state.copyWith(progress: progress);
       _reportProgress(_syncingText);
     }
 
-    logCallback('Initializing DataProcessor...');
-
     try {
+      // A scheduled run already has an execution window managed by iOS.
+      // Live Activities and permission prompts belong to manual sync only.
+      if (!scheduled) {
+        await _beginIosSession(l10n, accountToProcess.screenName ?? 'Unknown');
+      }
+      if (runToken != _activeRunToken) return;
+      logCallback('Initializing DataProcessor...');
       final settings = _ref.read(settingsProvider).asData!.value;
       final imageService = _ref.read(imageHistoryServiceProvider);
       final accountRepository = _ref.read(accountRepositoryProvider);
@@ -525,6 +565,7 @@ class AnalysisService extends StateNotifier<AnalysisState>
       await dataProcessor.runFullProcess();
       if (runToken != _activeRunToken) return;
       await _ref.read(accountsProvider.notifier).loadAccounts();
+      if (runToken != _activeRunToken) return;
       _ref.invalidate(cacheProvider);
 
       logCallback('Process finished successfully.');

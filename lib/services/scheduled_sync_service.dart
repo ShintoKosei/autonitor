@@ -44,15 +44,25 @@ class ScheduledSyncService {
     }
   }
 
-  static Future<SyncSchedule> saveAndApplySchedule(
-    SyncSchedule schedule,
-  ) async {
-    final now = DateTime.now();
+  static SyncSchedule withNextRun(SyncSchedule schedule, DateTime now) {
     final nextRun = schedule.enabled ? schedule.computeNextRun(now) : null;
-    final effective = schedule.copyWith(
+    return schedule.copyWith(
       enabled: schedule.enabled && nextRun != null,
       nextRunAt: nextRun,
     );
+  }
+
+  /// Saving an outcome must not move an already armed occurrence.
+  static Future<bool> persistSchedule(SyncSchedule schedule) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.setString(_prefsKey, jsonEncode(schedule.toJson()));
+  }
+
+  static Future<SyncSchedule> saveAndApplySchedule(
+    SyncSchedule schedule,
+  ) async {
+    final effective = withNextRun(schedule, DateTime.now());
+    final nextRun = effective.nextRunAt;
 
     if (Platform.isAndroid) {
       try {
@@ -66,8 +76,7 @@ class ScheduledSyncService {
       } catch (_) {}
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefsKey, jsonEncode(effective.toJson()));
+    await persistSchedule(effective);
     return effective;
   }
 

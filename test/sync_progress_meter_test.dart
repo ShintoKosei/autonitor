@@ -30,7 +30,8 @@ void main() {
   });
 
   test('a wait advances with elapsed time while work stands still', () {
-    final meter = SyncProgressMeter()..update(fetch(SyncStep.fetchingFollowers, 50));
+    final meter = SyncProgressMeter()
+      ..update(fetch(SyncStep.fetchingFollowers, 50));
     final before = meter.fraction;
     meter.updateWait(0.5);
     final half = meter.fraction;
@@ -39,6 +40,50 @@ void main() {
     expect(meter.fraction, greaterThan(half));
     meter.finishWait();
     expect(meter.fraction, closeTo(before + 0.05, 1e-9));
+  });
+
+  test('a late initialization event cannot replace the current batch', () {
+    final meter = SyncProgressMeter();
+    const page = SyncProgress(
+      stage: SyncStage.fetchingNetwork,
+      step: SyncStep.fetchingFollowing,
+      completedItems: 40,
+      totalItems: 60,
+      currentBatch: 4,
+    );
+    meter.update(page);
+    final before = meter.fraction;
+    meter.update(
+      const SyncProgress(
+        stage: SyncStage.initializingServices,
+        step: SyncStep.loadingQueryIds,
+      ),
+    );
+    expect(meter.current, same(page));
+    expect(meter.stageIndex, 2);
+    expect(meter.fraction, before);
+  });
+
+  test('only success fills the bar, including when there were no waits', () {
+    for (final end in [
+      SyncStage.stopped,
+      SyncStage.failed,
+      SyncStage.completed,
+    ]) {
+      final meter = SyncProgressMeter()
+        ..update(
+          const SyncProgress(
+            stage: SyncStage.finalizing,
+            completedItems: 1,
+            totalItems: 1,
+          ),
+        );
+      final before = meter.fraction;
+      expect(before, lessThan(1));
+      meter.update(SyncProgress(stage: end));
+      expect(meter.fraction, end == SyncStage.completed ? 1.0 : before);
+      expect(meter.stageIndex, SyncProgressMeter.stages.length - 1);
+    }
   });
 
   test('many waits plus all work never exceed 1', () {

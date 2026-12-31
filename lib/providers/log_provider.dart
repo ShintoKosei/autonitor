@@ -8,11 +8,21 @@ class LogHistoryNotifier extends StateNotifier<List<String>> {
   static const _maxLogLines = 2000;
   LogHistoryNotifier() : super([]);
 
+  int _next = 0;
+  int _generation = 0;
+
+  // Absolute cursor across buffer rotations. A clear also advances the
+  // cursor so an already queued entry cannot repopulate the cleared view.
+  int get next => _next;
+  List<String> get lines => state;
+
   void addLog(String logEntry) {
     // 先落盘：即使这条日志随后被环形缓冲挤出，导出时依然完整。
     LogFileService.instance.add(logEntry);
+    final generation = _generation;
     Future(() {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
+      _next++;
 
       final newState = [...state, logEntry];
       if (newState.length > _maxLogLines) {
@@ -24,6 +34,8 @@ class LogHistoryNotifier extends StateNotifier<List<String>> {
   }
 
   void clearLog() {
+    _generation++;
+    _next++;
     state = [];
   }
 }
