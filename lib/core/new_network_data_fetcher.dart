@@ -142,82 +142,115 @@ class NewNetworkDataFetcher {
       );
     }
 
-    List<String> allScreenNames = newUsers.values
-        .map((user) => user.screenName ?? '')
-        .where((name) => name.isNotEmpty)
+    List<String> allRestIds = newUsers.keys
+        .where((id) => id.isNotEmpty)
         .toList();
     _log(
-      "Fetched screen names. Starting to fetch profiles for ${allScreenNames.length} users...",
+      "Fetched users. Starting to fetch profiles for ${allRestIds.length} users...",
     );
-    const int screenNamesChunkSize = 150;
+    const int profileChunkSize = 100;
     var profileBatch = 0;
     Future<void> processBatch(int i) async {
-      int end = min(i + screenNamesChunkSize, allScreenNames.length);
-      List<String> batchNames = allScreenNames.sublist(i, end);
+      int end = min(i + profileChunkSize, allRestIds.length);
+      List<String> batchIds = allRestIds.sublist(i, end);
+      List<String> batchNames = batchIds
+          .map((id) => newUsers[id]?.screenName ?? '')
+          .where((name) => name.isNotEmpty)
+          .toList();
       _log(
-        'Prepared batch of ${batchNames.length} screen names (indices $i..${end - 1}).',
+        'Prepared batch of ${batchIds.length} user IDs (indices $i..${end - 1}).',
       );
       await _checkPauseCallback();
-      final gqlNotifier = _ref.read(gqlQueryIdProvider.notifier);
-      final usersByScreenNamesQueryId = gqlNotifier.getCurrentQueryIdForDisplay(
-        'UsersByScreenNames',
-      );
-      final usersByScreenNamesFeatures = gqlNotifier.getFeatureSwitches(
-        'UsersByScreenNames',
-      );
-      final usersByScreenNamesToggles = gqlNotifier.getFieldToggles(
-        'UsersByScreenNames',
-      );
-      final transactionId = await _ref
-          .read(transactionIdProvider.notifier)
-          .generate(
-            method: "GET",
-            url:
-                "https://api.x.com/graphql/$usersByScreenNamesQueryId/UsersByScreenNames",
-          );
-      _log(
-        transactionId == null
-            ? 'Transaction ID unavailable for UsersByScreenNames; sending request without it.'
-            : 'Generated Transaction ID for UsersByScreenNames: $transactionId',
-      );
-      Map<String, dynamic>? userProfiles;
+      List? usersData;
       try {
-        userProfiles = await _retryAfterRateLimit(
-          () => _apiServiceGql.getUsersByScreenNames(
-            batchNames,
+        const queryId = 'OzdQ891uBS8RAfTfBM6c8w';
+        final transactionId = await _ref
+            .read(transactionIdProvider.notifier)
+            .generate(
+              method: "GET",
+              url:
+                  "https://api.x.com/graphql/$queryId/GetUserProfilesByIds",
+            );
+        final profiles = await _retryAfterRateLimit(
+          () => _apiServiceGql.getUserProfilesByIds(
+            batchIds,
             _ownerCookie,
-            usersByScreenNamesQueryId,
             transactionId,
-            extraFeatureSwitches: usersByScreenNamesFeatures,
-            extraFieldToggles: usersByScreenNamesToggles,
+            queryId: queryId,
             apiRequestMode: _apiRequestMode,
             cffiUrl: _cffiUrl,
             cffiApiKey: _cffiApiKey,
           ),
         );
+        final list = profiles['data']?['user_results_by_rest_ids'];
+        if (list is List) {
+          usersData = list;
+        } else {
+          _log(
+            'GetUserProfilesByIds returned unexpected shape; falling back to UsersByScreenNames.',
+          );
+        }
       } on GraphQlRateLimitException {
-        // A rate limit must wait and retry the same GQL request, never fall
-        // back to V1 and risk parsing a different response shape.
         rethrow;
       } catch (e) {
         if (isUserStoppedError(e)) rethrow;
-        throw FormatException(
-          'GQL profile batch ${i ~/ screenNamesChunkSize + 1} failed: $e',
+        _log(
+          'GetUserProfilesByIds failed ($e); falling back to UsersByScreenNames.',
         );
       }
+
+      if (usersData == null && batchNames.isNotEmpty) {
+        final gqlNotifier = _ref.read(gqlQueryIdProvider.notifier);
+        final usersByScreenNamesQueryId = gqlNotifier
+            .getCurrentQueryIdForDisplay('UsersByScreenNames');
+        final usersByScreenNamesFeatures = gqlNotifier.getFeatureSwitches(
+          'UsersByScreenNames',
+        );
+        final usersByScreenNamesToggles = gqlNotifier.getFieldToggles(
+          'UsersByScreenNames',
+        );
+        final transactionId = await _ref
+            .read(transactionIdProvider.notifier)
+            .generate(
+              method: "GET",
+              url:
+                  "https://api.x.com/graphql/$usersByScreenNamesQueryId/UsersByScreenNames",
+            );
+        Map<String, dynamic>? userProfiles;
+        try {
+          userProfiles = await _retryAfterRateLimit(
+            () => _apiServiceGql.getUsersByScreenNames(
+              batchNames,
+              _ownerCookie,
+              usersByScreenNamesQueryId,
+              transactionId,
+              extraFeatureSwitches: usersByScreenNamesFeatures,
+              extraFieldToggles: usersByScreenNamesToggles,
+              apiRequestMode: _apiRequestMode,
+              cffiUrl: _cffiUrl,
+              cffiApiKey: _cffiApiKey,
+            ),
+          );
+        } on GraphQlRateLimitException {
+          rethrow;
+        } catch (e) {
+          if (isUserStoppedError(e)) rethrow;
+          throw FormatException(
+            'GQL profile batch ${i ~/ profileChunkSize + 1} failed: $e',
+          );
+        }
+        final fallbackList = userProfiles?['data']?['users'];
+        if (fallbackList is! List) {
+          throw const FormatException(
+            'UsersByScreenNames response does not contain a user list.',
+          );
+        }
+        usersData = fallbackList;
+      }
+      if (usersData == null) return;
 
       int convertedCount = 0;
       int skippedCount = 0;
-      // UsersByScreenNames: data.users -> [{ result: ... }]. A malformed
-      // response is not replaced with placeholder values, because doing so
-      // silently erases profile fields from otherwise valid existing rows.
-      final usersData = userProfiles?['data']?['users'];
-      if (usersData is! List) {
-        throw const FormatException(
-          'UsersByScreenNames response does not contain a user list.',
-        );
-      }
-
       for (final profileJson in usersData) {
         if (profileJson is! Map) {
           skippedCount++;
@@ -241,6 +274,18 @@ class NewNetworkDataFetcher {
                     user.listedCount == 0 && prev.listedCount > 0
                         ? prev.listedCount
                         : user.listedCount,
+                favouritesCount:
+                    user.favouritesCount == 0 && prev.favouritesCount > 0
+                        ? prev.favouritesCount
+                        : user.favouritesCount,
+                mediaCount:
+                    user.mediaCount == 0 && prev.mediaCount > 0
+                        ? prev.mediaCount
+                        : user.mediaCount,
+                joinedTime:
+                    prev.joinedTime != null && prev.joinedTime!.isNotEmpty
+                        ? prev.joinedTime
+                        : user.joinedTime,
                 workExperiences:
                     user.workExperiences.isEmpty &&
                             prev.workExperiences.isNotEmpty
@@ -252,7 +297,7 @@ class NewNetworkDataFetcher {
       _log(
         'Converted $convertedCount user profiles'
         '${skippedCount > 0 ? ' (skipped $skippedCount unavailable/empty entries)' : ''}'
-        ' in batch ${i ~/ screenNamesChunkSize + 1}.',
+        ' in batch ${i ~/ profileChunkSize + 1}.',
       );
       profileBatch++;
       _onProgress?.call(
@@ -260,26 +305,26 @@ class NewNetworkDataFetcher {
           stage: SyncStage.fetchingNetwork,
           step: SyncStep.enrichingProfiles,
           completedItems: end,
-          totalItems: allScreenNames.length,
+          totalItems: allRestIds.length,
           currentBatch: profileBatch,
         ),
       );
     }
 
-    // 每批 150 个、同时发 2 批，组间歇 250ms，降低瞬时断连和 429 概率。
+    // 每批 100 个、同时发 2 批，组间歇 250ms，降低瞬时断连和 429 概率。
     const int concurrentBatches = 2;
     for (
       int i = 0;
-      i < allScreenNames.length;
-      i += screenNamesChunkSize * concurrentBatches
+      i < allRestIds.length;
+      i += profileChunkSize * concurrentBatches
     ) {
       await Future.wait([
         for (int k = 0; k < concurrentBatches; k++)
-          if (i + k * screenNamesChunkSize < allScreenNames.length)
-            processBatch(i + k * screenNamesChunkSize),
+          if (i + k * profileChunkSize < allRestIds.length)
+            processBatch(i + k * profileChunkSize),
       ]);
-      if (i + screenNamesChunkSize * concurrentBatches <
-          allScreenNames.length) {
+      if (i + profileChunkSize * concurrentBatches <
+          allRestIds.length) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
     }

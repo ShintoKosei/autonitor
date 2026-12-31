@@ -84,4 +84,20 @@ void main() {
     expect(merged.listedCount, 42);
     expect(merged.workExperiences, equals(previous.workExperiences));
   });
+
+  test('fromGraphQL parses created_at_ms and verification.is_blue_verified from GetUserProfilesByIds', () {
+    final user = TwitterUser.fromGraphQL({
+      '__typename': 'User',
+      'rest_id': '2092667492531605504',
+      'core': {
+        'created_at_ms': 1787765865650,
+        'name': 'Test',
+        'screen_name': 'aginlab12',
+      },
+      'verification': {'is_blue_verified': true, 'verified': false},
+    }, 'run1');
+
+    expect(user.isVerified, isTrue);
+    expect(user.joinedTime, '2026-08-26T17:37:45.650Z');
+  });
 }

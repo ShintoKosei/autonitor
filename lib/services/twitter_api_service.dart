@@ -559,6 +559,94 @@ class TwitterApiService {
     }
   }
 
+  Future<Map<String, dynamic>> getUserProfilesByIds(
+    List<String> restIds,
+    String cookie,
+    String? transactionId, {
+    String queryId = 'OzdQ891uBS8RAfTfBM6c8w',
+    String apiRequestMode = 'dio',
+    String? cffiUrl,
+    String? cffiApiKey,
+  }) async {
+    String? csrfToken;
+    final ct0Match = RegExp(r'ct0=([^;]+)').firstMatch(cookie);
+    if (ct0Match != null) {
+      csrfToken = ct0Match.group(1);
+    } else {
+      throw Exception('CSRF token (ct0) not found in cookie.');
+    }
+
+    final variables = {
+      'ids': restIds,
+      'include_profile_info': true,
+      'include_can_pay': false,
+      'include_work_experience': true,
+    };
+    final features = {
+      'x_lite_profile_work_experience_enabled': true,
+      'android_profile_dark_images_fetch_enabled': false,
+      'immersive_video_status_linkable_timestamps': false,
+      'subscriptions_feature_can_gift_premium': false,
+    };
+    final queryParameters = {
+      'variables': jsonEncode(variables),
+      'features': jsonEncode(features),
+    };
+    final headers = {
+      'authorization':
+          'Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA',
+      'x-csrf-token': csrfToken!,
+      'Cookie': cookie,
+      'x-twitter-active-user': 'yes',
+      'x-twitter-auth-type': 'OAuth2Session',
+      'x-twitter-client-language': 'en',
+      'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36',
+      'Referer': 'https://api.x.com/',
+    };
+    if (transactionId != null && transactionId.isNotEmpty) {
+      headers['x-client-transaction-id'] = transactionId;
+    }
+
+    final String url =
+        'https://api.x.com/graphql/$queryId/GetUserProfilesByIds';
+    try {
+      final response = await _executeRequest(
+        endpoint: url,
+        queryParameters: queryParameters,
+        headers: headers,
+        apiRequestMode: apiRequestMode,
+        cffiUrl: cffiUrl,
+        cffiApiKey: cffiApiKey,
+      );
+      if (response.statusCode == 200 && response.data != null) {
+        logger.d("Response data: ${_previewResponse(response.data)}");
+        return response.data as Map<String, dynamic>;
+      }
+      throw GraphQlHttpException(
+        endpoint: url,
+        statusCode: response.statusCode,
+        body: response.data,
+      );
+    } on GraphQlRateLimitException {
+      rethrow;
+    } on DioException catch (e, s) {
+      logger.e(
+        "Dio Error on getUserProfilesByIds: ${e.response?.data}",
+        error: e,
+        stackTrace: s,
+      );
+      throw Exception('Network request failed: ${e.message}');
+    } catch (e, s) {
+      logger.e(
+        "Unknown error on getUserProfilesByIds",
+        error: e,
+        stackTrace: s,
+      );
+      rethrow;
+    }
+  }
+
   static const Map<String, bool> _timelineDefaultFeatures = {
     "rweb_video_screen_enabled": true,
     "rweb_cashtags_enabled": true,

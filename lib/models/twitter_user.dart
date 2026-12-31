@@ -326,10 +326,11 @@ class TwitterUser {
       birthdateMonth: bMonth,
       birthdateDay: bDay,
 
-      joinedTime: core['created_at'] as String?,
+      joinedTime: _extractJoinedTime(core),
       link: link,
       isVerified:
           (result['is_blue_verified'] == true) ||
+          (result['verification']?['is_blue_verified'] == true) ||
           (result['verification']?['verified'] == true),
       isProtected:
           (result['privacy']?['protected'] == true) ||
@@ -436,6 +437,17 @@ class TwitterUser {
       canDm: getBool('can_dm') == true,
       canMediaTag: getBool('can_media_tag') == true,
     );
+  }
+
+  static String? _extractJoinedTime(Map<String, dynamic> core) {
+    final createdAt = core['created_at']?.toString();
+    if (createdAt != null && createdAt.isNotEmpty) return createdAt;
+    final ms = int.tryParse(core['created_at_ms']?.toString() ?? '');
+    if (ms != null && ms > 0) {
+      return DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true)
+          .toIso8601String();
+    }
+    return null;
   }
 
   static int _extractListedCount(
