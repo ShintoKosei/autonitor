@@ -288,9 +288,20 @@ class SearchPageState extends ConsumerState<SearchPage>
                 ),
                 const Divider(height: 1),
                 Expanded(
-                  child: _showHistory
-                      ? _buildHistoryList(context, theme, l10n)
-                      : _buildPaginatedResults(context, theme, l10n),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    child: _showHistory
+                        ? KeyedSubtree(
+                            key: const ValueKey('search_history'),
+                            child: _buildHistoryList(context, theme, l10n),
+                          )
+                        : KeyedSubtree(
+                            key: const ValueKey('search_results'),
+                            child: _buildPaginatedResults(context, theme, l10n),
+                          ),
+                  ),
                 ),
               ],
             ),

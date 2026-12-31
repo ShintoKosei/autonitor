@@ -12,20 +12,33 @@ class MainScaffold extends StatefulWidget {
   State<MainScaffold> createState() => _MainScaffoldState();
 }
 
-class _MainScaffoldState extends State<MainScaffold> {
+class _MainScaffoldState extends State<MainScaffold>
+    with SingleTickerProviderStateMixin {
   int _selectedIndex = 0;
   final GlobalKey<SearchPageState> _searchPageKey = GlobalKey();
-  late final PageController _pageController;
+  late final AnimationController _tabAnimController;
+  late final Animation<double> _tabFadeAnim;
+  late final Animation<double> _tabScaleAnim;
 
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(initialPage: _selectedIndex);
+    _tabAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+      value: 1.0,
+    );
+    final curved = CurvedAnimation(
+      parent: _tabAnimController,
+      curve: Curves.easeOutCubic,
+    );
+    _tabFadeAnim = Tween<double>(begin: 0.25, end: 1.0).animate(curved);
+    _tabScaleAnim = Tween<double>(begin: 0.985, end: 1.0).animate(curved);
   }
 
   @override
   void dispose() {
-    _pageController.dispose();
+    _tabAnimController.dispose();
     super.dispose();
   }
 
@@ -43,13 +56,11 @@ class _MainScaffoldState extends State<MainScaffold> {
       _selectedIndex = index;
     });
 
-    _pageController.jumpToPage(index);
-  }
-
-  void _onPageChanged(int index) {
-    setState(() {
-      _selectedIndex = index;
-    });
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _tabAnimController.value = 1.0;
+    } else {
+      _tabAnimController.forward(from: 0.0);
+    }
   }
 
   @override
@@ -65,11 +76,12 @@ class _MainScaffoldState extends State<MainScaffold> {
       const SettingsPage(),
     ];
 
-    final pageView = PageView(
-      controller: _pageController,
-      onPageChanged: _onPageChanged,
-      physics: const NeverScrollableScrollPhysics(),
-      children: pages,
+    final pageView = FadeTransition(
+      opacity: _tabFadeAnim,
+      child: ScaleTransition(
+        scale: _tabScaleAnim,
+        child: IndexedStack(index: _selectedIndex, children: pages),
+      ),
     );
 
     final Color navigationBackgroundColor =
@@ -130,6 +142,7 @@ class _MainScaffoldState extends State<MainScaffold> {
           : NavigationBar(
               selectedIndex: _selectedIndex,
               onDestinationSelected: _onItemTapped,
+              animationDuration: const Duration(milliseconds: 350),
               labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
               backgroundColor: navigationBackgroundColor,
               destinations: <NavigationDestination>[

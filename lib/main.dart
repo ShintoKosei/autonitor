@@ -86,7 +86,7 @@ class MyApp extends ConsumerWidget {
 
         final pageTransitionsTheme = PageTransitionsTheme(
           builders: <TargetPlatform, PageTransitionsBuilder>{
-            TargetPlatform.android: const ZoomPageTransitionsBuilder(),
+            TargetPlatform.android: const PredictiveBackPageTransitionsBuilder(),
             TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
             TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
           },

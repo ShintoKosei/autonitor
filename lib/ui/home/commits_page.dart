@@ -64,8 +64,14 @@ class _CommitsPageState extends ConsumerState<CommitsPage> {
                 onPressed: _exitSelect,
               )
             : null,
-        title: Text(
-          _selectMode ? l10n.selected_count(_selected.length) : 'History Commits',
+        title: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          child: Text(
+            _selectMode
+                ? l10n.selected_count(_selected.length)
+                : 'History Commits',
+            key: ValueKey(_selectMode ? 'sel_${_selected.length}' : 'title'),
+          ),
         ),
         actions: _selectMode
             ? [
@@ -77,7 +83,13 @@ class _CommitsPageState extends ConsumerState<CommitsPage> {
               ]
             : const [],
       ),
-      bottomNavigationBar: _selectMode ? _buildSelectionBar(context, viewing) : null,
+      bottomNavigationBar: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: _selectMode
+            ? _buildSelectionBar(context, viewing)
+            : const SizedBox.shrink(),
+      ),
       body: Column(
         children: [
           if (viewing != null) _buildViewingBanner(context, viewing),

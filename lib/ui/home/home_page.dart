@@ -156,9 +156,30 @@ class _HomePageState extends ConsumerState<HomePage> {
           : activeAccount != null
           ? Column(
               children: [
-                _buildViewingBanner(context, activeAccount.id),
-                _buildCompareBanner(context, activeAccount.id),
-                Expanded(child: _buildAccountView(context)),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildViewingBanner(context, activeAccount.id),
+                      _buildCompareBanner(context, activeAccount.id),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    child: KeyedSubtree(
+                      key: ValueKey(
+                        '${activeAccount.id}_${ref.watch(homeCompareModeProvider).isCompareMode}',
+                      ),
+                      child: _buildAccountView(context),
+                    ),
+                  ),
+                ),
               ],
             )
           : _buildNoAccountState(context, widget.onNavigateToAccounts),
