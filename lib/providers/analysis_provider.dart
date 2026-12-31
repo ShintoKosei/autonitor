@@ -245,7 +245,7 @@ class AnalysisService extends StateNotifier<AnalysisState> {
           accountToProcess.screenName ?? 'Unknown',
         ),
         notificationIcon: const NotificationIcon(
-          metaDataName: 'app.autonitor.NOTIFICATION_ICON',
+          metaDataName: 'com.nl8526.autonitor.NOTIFICATION_ICON',
         ),
       );
     }

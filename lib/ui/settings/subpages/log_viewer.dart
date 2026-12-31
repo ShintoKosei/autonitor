@@ -6,7 +6,7 @@ class LogViewerPage extends ConsumerWidget {
   /// 与备份导出复用同一个原生通道：先写临时文件，再由 Android 流式写入用户
   /// 选定的 URI。大文件不必经平台通道整体传输。
   static const MethodChannel _fileChannel = MethodChannel(
-    'app.autonitor/backup_file',
+    'com.nl8526.autonitor/backup_file',
   );
 
   @override

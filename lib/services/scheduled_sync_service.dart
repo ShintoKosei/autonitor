@@ -25,10 +25,10 @@ class ScheduledSyncService {
 
   static const String _prefsKey = 'sync_schedule_v1';
   static const MethodChannel _channel = MethodChannel(
-    'app.autonitor/scheduled_sync',
+    'com.nl8526.autonitor/scheduled_sync',
   );
   static const MethodChannel _workerChannel = MethodChannel(
-    'app.autonitor/scheduled_sync_worker',
+    'com.nl8526.autonitor/scheduled_sync_worker',
   );
 
   static Future<SyncSchedule> loadSchedule() async {

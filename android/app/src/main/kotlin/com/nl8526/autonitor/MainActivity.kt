@@ -1,4 +1,4 @@
-package app.autonitor
+package com.nl8526.autonitor
 
 import android.app.Activity
 import android.content.Intent
@@ -15,7 +15,7 @@ import java.io.FileInputStream
 
 class MainActivity : FlutterActivity() {
     companion object {
-        private const val BACKUP_CHANNEL = "app.autonitor/backup_file"
+        private const val BACKUP_CHANNEL = "com.nl8526.autonitor/backup_file"
         private const val CREATE_DOCUMENT_REQUEST = 48121
     }
 

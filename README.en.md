@@ -8,7 +8,7 @@
 
 Built with Flutter and an embedded Rust Chrome-fingerprint HTTP transport (`net-rust`), Autonitor syncs your X followers and following locally on Android—tracking unfollows, follow-backs, full profile change history, work experience, former usernames, and scheduled background refreshes in a local SQLite database.
 
-![Android](https://img.shields.io/badge/Android-app.autonitor-1A324C?logo=android&logoColor=white)
+![Android](https://img.shields.io/badge/Android-com.nl8526.autonitor-1A324C?logo=android&logoColor=white)
 ![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white)
 ![Rust](https://img.shields.io/badge/net--rust-Chrome%20TLS-DEA584?logo=rust&logoColor=white)
 [![Build](https://github.com/ShintoKosei/autonitor/actions/workflows/android-build.yml/badge.svg)](https://github.com/ShintoKosei/autonitor/actions/workflows/android-build.yml)

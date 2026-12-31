@@ -15,7 +15,7 @@
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_stat_icon_nobg" />
         <meta-data
-            android:name="app.autonitor.NOTIFICATION_ICON"
+            android:name="com.nl8526.autonitor.NOTIFICATION_ICON"
             android:resource="@drawable/ic_stat_icon_nobg" />
         <activity
             android:name=".MainActivity"
@@ -54,7 +54,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="app.autonitor.ACTION_SCHEDULED_SYNC" />
+                <action android:name="com.nl8526.autonitor.ACTION_SCHEDULED_SYNC" />
             </intent-filter>
         </receiver>
         <service

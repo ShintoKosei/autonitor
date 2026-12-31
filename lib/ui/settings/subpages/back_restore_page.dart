@@ -12,7 +12,7 @@ class BackupRestorePage extends ConsumerStatefulWidget {
 class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
   static const _backupCancellingMarker = '__backup_cancelling__';
   static const _androidBackupChannel = MethodChannel(
-    'app.autonitor/backup_file',
+    'com.nl8526.autonitor/backup_file',
   );
   bool _busy = false;
   final _backupProgress = ValueNotifier<BackupProgress>(

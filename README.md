@@ -8,7 +8,7 @@
 
 基于 Flutter 与内置 Rust 浏览器指纹传输层（`net-rust`），在 Android 本机完成 X 账号的粉丝/关注增量同步、取关与回关分类、完整资料变更历史、工作经历与旧用户名追踪，以及定时后台唤醒刷新。所有数据仅保存于本地 SQLite 数据库。
 
-![Android](https://img.shields.io/badge/Android-app.autonitor-1A324C?logo=android&logoColor=white)
+![Android](https://img.shields.io/badge/Android-com.nl8526.autonitor-1A324C?logo=android&logoColor=white)
 ![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white)
 ![Rust](https://img.shields.io/badge/net--rust-Chrome%20TLS-DEA584?logo=rust&logoColor=white)
 [![Build](https://github.com/ShintoKosei/autonitor/actions/workflows/android-build.yml/badge.svg)](https://github.com/ShintoKosei/autonitor/actions/workflows/android-build.yml)

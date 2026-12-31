@@ -1,4 +1,4 @@
-package app.autonitor
+package com.nl8526.autonitor
 
 import android.app.Activity
 import android.app.AlarmManager
@@ -26,9 +26,9 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 object ScheduledSyncAlarm {
-    const val CHANNEL = "app.autonitor/scheduled_sync"
-    const val WORKER_CHANNEL = "app.autonitor/scheduled_sync_worker"
-    const val ACTION_SCHEDULED_SYNC = "app.autonitor.ACTION_SCHEDULED_SYNC"
+    const val CHANNEL = "com.nl8526.autonitor/scheduled_sync"
+    const val WORKER_CHANNEL = "com.nl8526.autonitor/scheduled_sync_worker"
+    const val ACTION_SCHEDULED_SYNC = "com.nl8526.autonitor.ACTION_SCHEDULED_SYNC"
     private const val PREFS_NAME = "autonitor_schedule"
     private const val KEY_NEXT_TRIGGER = "next_trigger_at_ms"
     private const val REQUEST_CODE = 48201
