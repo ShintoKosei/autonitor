@@ -744,6 +744,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get open_in_app => '在App中打开';
 
   @override
+  String get x_app_not_installed => '未安装 X 应用。';
+
+  @override
   String get browser_via_screen_name => '浏览器（通过用户名）';
 
   @override
@@ -1970,6 +1973,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get open_in_app => '在App中打開';
+
+  @override
+  String get x_app_not_installed => '未安裝 X 應用程式。';
 
   @override
   String get browser_via_screen_name => '瀏覽器（透過用戶名）';

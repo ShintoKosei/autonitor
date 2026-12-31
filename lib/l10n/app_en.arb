@@ -1019,6 +1019,7 @@
   "@open_in_app": {
     "description": "Localized text for the open_in_app message."
   },
+  "x_app_not_installed": "The X app is not installed.",
   "browser_via_screen_name": "Browser (via Screen Name)",
   "@browser_via_screen_name": {
     "description": "Localized text for the browser_via_screen_name message."

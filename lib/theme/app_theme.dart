@@ -4,6 +4,9 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 class AppTheme {
+  /// iOS has no font called `monospace`; Android ignores this list.
+  static const monospaceFallback = ['Menlo'];
+
   /// 将 ThemeColor 枚举转换为 Flutter Color
   static Color? getSeedColor(ThemeColor colorEnum) {
     switch (colorEnum) {

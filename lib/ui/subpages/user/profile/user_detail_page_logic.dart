@@ -258,6 +258,7 @@ extension _UserDetailPageLogic on _UserDetailPageState {
                         formattedJson,
                         style: TextStyle(
                           fontFamily: 'monospace',
+                          fontFamilyFallback: AppTheme.monospaceFallback,
                           fontSize: 12,
                           color: Theme.of(
                             sheetBodyContext,
@@ -326,9 +327,11 @@ extension _UserDetailPageLogic on _UserDetailPageState {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (Platform.isAndroid)
+                if (Platform.isAndroid || Platform.isIOS)
                   ListTile(
-                    leading: const Icon(Icons.android),
+                    leading: Icon(
+                      Platform.isIOS ? Icons.open_in_new : Icons.android,
+                    ),
                     title: Text(l10n.open_in_app),
                     subtitle: Text(
                       'twitter://user?screen_name=$name',
@@ -342,6 +345,13 @@ extension _UserDetailPageLogic on _UserDetailPageState {
                       );
                       if (await canLaunchUrl(appUrl)) {
                         await launchUrl(appUrl);
+                      } else if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(l10n.x_app_not_installed),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
                       }
                     },
                   ),

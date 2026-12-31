@@ -1488,6 +1488,12 @@ abstract class AppLocalizations {
   /// **'Open in App'**
   String get open_in_app;
 
+  /// No description provided for @x_app_not_installed.
+  ///
+  /// In en, this message translates to:
+  /// **'The X app is not installed.'**
+  String get x_app_not_installed;
+
   /// Localized text for the browser_via_screen_name message.
   ///
   /// In en, this message translates to:

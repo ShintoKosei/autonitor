@@ -11,9 +11,6 @@ class BackupRestorePage extends ConsumerStatefulWidget {
 
 class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
   static const _backupCancellingMarker = '__backup_cancelling__';
-  static const _androidBackupChannel = MethodChannel(
-    'app.autonitor/backup_file',
-  );
   bool _busy = false;
   final _backupProgress = ValueNotifier<BackupProgress>(
     const BackupProgress(completedFiles: 0, totalFiles: 0, currentFileName: ''),
@@ -45,27 +42,33 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       currentFileName: '',
     );
     var progressShown = false;
+    StagedFile? staged;
     try {
       _showBackupProgressDialog(l10n.backup);
       progressShown = true;
       logger.i('Backup requested: ${kind.name}.');
       final settings = ref.read(settingsProvider).valueOrNull ?? AppSettings();
-      final bytes = switch (kind) {
+      final fileName = _backupFileName(kind);
+      staged = switch (kind) {
         _BackupKind.config => await _service.createConfigBackup(
           settings,
+          fileName: fileName,
           onProgress: _updateBackupProgress,
           cancellationToken: cancellation,
         ),
         _BackupKind.database => await _service.createDatabaseBackup(
+          fileName: fileName,
           onProgress: _updateBackupProgress,
           cancellationToken: cancellation,
         ),
         _BackupKind.media => await _service.createMediaBackup(
+          fileName: fileName,
           onProgress: _updateBackupProgress,
           cancellationToken: cancellation,
         ),
         _BackupKind.all => await _service.createFullBackup(
           settings,
+          fileName: fileName,
           onProgress: _updateBackupProgress,
           cancellationToken: cancellation,
         ),
@@ -77,7 +80,10 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
         progressShown = false;
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));
-      final path = await _saveBackupFile(kind, bytes);
+      final path = await const FileExportService().export(
+        staged,
+        mimeType: _backupMimeType(kind),
+      );
       if (path == null) {
         logger.i('Backup save cancelled by user.');
         return;
@@ -95,6 +101,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
         _showMessage(l10n.backup_failed(error.toString()), error: true);
       }
     } finally {
+      await staged?.dispose();
       if (mounted) {
         if (progressShown) {
           // The dialog blocks user back navigation with PopScope, so maybePop
@@ -119,39 +126,6 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
 
   String _backupFileName(_BackupKind kind) =>
       'autonitor_${kind.name}_${DateTime.now().millisecondsSinceEpoch}.${_backupExtension(kind)}';
-
-  Future<String?> _saveBackupFile(_BackupKind kind, Uint8List bytes) async {
-    final fileName = _backupFileName(kind);
-    if (!Platform.isAndroid) {
-      final saved = await FilePicker.saveFile(
-        fileName: fileName,
-        bytes: bytes,
-      );
-      return saved?.toFilePath();
-    }
-
-    // file_picker sends `bytes` through a platform channel on Android.  A
-    // large ZIP can make that transfer stall or crash just as the system
-    // document picker is opened.  Stage it locally and let Android stream the
-    // file to the user-selected URI instead.
-    final tempDirectory = await Directory.systemTemp.createTemp(
-      'autonitor_export_',
-    );
-    final sourceFile = File(p.join(tempDirectory.path, fileName));
-    try {
-      await sourceFile.writeAsBytes(bytes, flush: true);
-      return await _androidBackupChannel
-          .invokeMethod<String>('savePreparedFile', {
-            'sourcePath': sourceFile.path,
-            'fileName': fileName,
-            'mimeType': _backupMimeType(kind),
-          });
-    } finally {
-      if (await tempDirectory.exists()) {
-        await tempDirectory.delete(recursive: true);
-      }
-    }
-  }
 
   String _backupMimeType(_BackupKind kind) => switch (kind) {
     _BackupKind.config => 'application/json',
@@ -230,14 +204,21 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       _BackupKind.database => ['db'],
       _BackupKind.media || _BackupKind.all => ['zip'],
     };
+    // iOS filters by UTType. `.db` has no system type, and another app may
+    // declare its own for it, which would grey out valid backups. The content
+    // is validated before anything is replaced.
+    final anyFile = Platform.isIOS && kind == _BackupKind.database;
     final selected = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: extensions,
+      type: anyFile ? FileType.any : FileType.custom,
+      allowedExtensions: anyFile ? null : extensions,
       // file_picker 13 always supplies a local cache path (no in-memory data).
     );
     final sourcePath = selected.length == 1 ? selected.single.path : null;
     if (sourcePath == null) return;
-    if (!mounted) return;
+    if (!mounted) {
+      await _clearPickedCopy();
+      return;
+    }
 
     setState(() => _busy = true);
     _restoreProgress.value = const RestoreProgress(
@@ -288,10 +269,21 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
         _showMessage(l10n.restore_failed(error.toString()), error: true);
       }
     } finally {
+      await _clearPickedCopy();
       if (mounted) setState(() => _busy = false);
       if (mounted && progressShown) {
         Navigator.of(context, rootNavigator: true).pop();
       }
+    }
+  }
+
+  /// On iOS the picker leaves a full copy of the backup in the temp directory.
+  Future<void> _clearPickedCopy() async {
+    if (!Platform.isIOS) return;
+    try {
+      await FilePicker.clearTemporaryFiles();
+    } catch (error) {
+      logger.w('Could not remove the picked backup copy: $error');
     }
   }
 

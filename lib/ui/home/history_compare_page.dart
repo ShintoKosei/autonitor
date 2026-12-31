@@ -7,6 +7,7 @@ import 'package:autonitor/providers/media_provider.dart';
 import 'package:autonitor/services/database.dart';
 import 'package:autonitor/ui/components/user_avatar.dart';
 import 'package:autonitor/ui/subpages/user/profile/user_detail_page.dart';
+import 'package:autonitor/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:autonitor/ui/components/dual_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -70,6 +71,7 @@ class HistoryComparePage extends ConsumerWidget {
                         '${data.fromRunId} → ${data.toRunId}',
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontFamily: 'monospace',
+                          fontFamilyFallback: AppTheme.monospaceFallback,
                           fontWeight: FontWeight.bold,
                         ),
                       ),

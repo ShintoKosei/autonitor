@@ -755,6 +755,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get open_in_app => 'Open in App';
 
   @override
+  String get x_app_not_installed => 'The X app is not installed.';
+
+  @override
   String get browser_via_screen_name => 'Browser (via Screen Name)';
 
   @override

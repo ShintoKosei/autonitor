@@ -232,6 +232,7 @@
   "other_reasons": "其它原因",
   "rollback_to_here": "回滚到此",
   "open_in_app": "在App中打开",
+  "x_app_not_installed": "未安装 X 应用。",
   "browser_via_screen_name": "浏览器（通过用户名）",
   "browser_via_rest_id": "浏览器（通过 Rest ID）",
   "api_request_mode": "HTTP 请求实现",

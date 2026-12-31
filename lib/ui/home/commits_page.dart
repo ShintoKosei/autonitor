@@ -2,6 +2,7 @@ import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:autonitor/providers/commits_provider.dart';
 import 'package:autonitor/ui/components/dual_ui.dart';
 import 'package:autonitor/services/database.dart';
+import 'package:autonitor/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -335,6 +336,7 @@ class _CommitsPageState extends ConsumerState<CommitsPage> {
                 log.runId,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontFamily: 'monospace',
+                  fontFamilyFallback: AppTheme.monospaceFallback,
                   fontWeight: FontWeight.bold,
                   color: isCurrent
                       ? colorScheme.onSecondaryContainer

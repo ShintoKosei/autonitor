@@ -3,12 +3,6 @@ part of '../settings_page.dart';
 class LogViewerPage extends ConsumerWidget {
   const LogViewerPage({super.key});
 
-  /// 与备份导出复用同一个原生通道：先写临时文件，再由 Android 流式写入用户
-  /// 选定的 URI。大文件不必经平台通道整体传输。
-  static const MethodChannel _fileChannel = MethodChannel(
-    'app.autonitor/backup_file',
-  );
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
@@ -70,6 +64,7 @@ class LogViewerPage extends ConsumerWidget {
                                     fontSize: 11,
                                     height: 1.35,
                                     fontFamily: 'monospace',
+                                    fontFamilyFallback: AppTheme.monospaceFallback,
                                     color: colorScheme.onSurface,
                                   ),
                                 ),
@@ -81,33 +76,36 @@ class LogViewerPage extends ConsumerWidget {
                     ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            child: Wrap(
-              spacing: 4,
-              runSpacing: 8,
-              alignment: WrapAlignment.end,
-              children: [
-                TextButton.icon(
-                  icon: const Icon(Icons.save_alt),
-                  label: Text(l10n.export_log),
-                  onPressed: () => _exportLogs(context, logs),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.copy),
-                  label: Text(l10n.copy),
-                  onPressed: () => _copyLogs(context, logText),
-                ),
-                TextButton(
-                  child: Text(l10n.clear),
-                  onPressed: () async {
-                    final navigator = Navigator.of(context);
-                    ref.read(logHistoryNotifierProvider.notifier).clearLog();
-                    await LogFileService.instance.clear();
-                    navigator.pop();
-                  },
-                ),
-              ],
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              child: Wrap(
+                spacing: 4,
+                runSpacing: 8,
+                alignment: WrapAlignment.end,
+                children: [
+                  TextButton.icon(
+                    icon: const Icon(Icons.save_alt),
+                    label: Text(l10n.export_log),
+                    onPressed: () => _exportLogs(context, logs),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.copy),
+                    label: Text(l10n.copy),
+                    onPressed: () => _copyLogs(context, logText),
+                  ),
+                  TextButton(
+                    child: Text(l10n.clear),
+                    onPressed: () async {
+                      final navigator = Navigator.of(context);
+                      ref.read(logHistoryNotifierProvider.notifier).clearLog();
+                      await LogFileService.instance.clear();
+                      navigator.pop();
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -172,32 +170,15 @@ class LogViewerPage extends ConsumerWidget {
   }
 
   Future<String?> _saveLogFile(String fileName, String text) async {
-    final bytes = Uint8List.fromList(utf8.encode(text));
-    if (!Platform.isAndroid) {
-      final saved = await FilePicker.saveFile(
-        fileName: fileName,
-        bytes: bytes,
-      );
-      return saved?.toFilePath();
-    }
-
-    // Android 上先落到临时文件，再让原生侧按 URI 流式复制，
-    // 避免把整份日志塞进平台通道。
-    final tempDirectory = await Directory.systemTemp.createTemp(
-      'autonitor_log_export_',
-    );
-    final sourceFile = File(p.join(tempDirectory.path, fileName));
+    final staged = await StagedFile.create(fileName);
     try {
-      await sourceFile.writeAsBytes(bytes, flush: true);
-      return await _fileChannel.invokeMethod<String>('savePreparedFile', {
-        'sourcePath': sourceFile.path,
-        'fileName': fileName,
-        'mimeType': 'text/plain',
-      });
+      await staged.file.writeAsString(text, flush: true);
+      return await const FileExportService().export(
+        staged,
+        mimeType: 'text/plain',
+      );
     } finally {
-      if (await tempDirectory.exists()) {
-        await tempDirectory.delete(recursive: true);
-      }
+      await staged.dispose();
     }
   }
 

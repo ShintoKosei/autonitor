@@ -5,6 +5,7 @@ import 'package:autonitor/providers/auth_provider.dart';
 import 'package:autonitor/providers/report_providers.dart';
 import 'package:autonitor/models/sync_progress.dart';
 import 'package:autonitor/models/app_settings.dart';
+import 'package:autonitor/theme/app_theme.dart';
 import '../../l10n/app_localizations.dart';
 
 enum _StageState { pending, active, complete }
@@ -87,11 +88,14 @@ class _AnalysisPageState extends ConsumerState<AnalysisPage> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: _buildBottomButtons(status, colorScheme, context),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: _buildBottomButtons(status, colorScheme, context),
+                ),
               ),
             ),
           ],
@@ -403,6 +407,7 @@ class _AnalysisPageState extends ConsumerState<AnalysisPage> {
                       logs[logs.length - 1 - index],
                       style: const TextStyle(
                         fontFamily: 'monospace',
+                        fontFamilyFallback: AppTheme.monospaceFallback,
                         fontSize: 11,
                       ),
                     ),

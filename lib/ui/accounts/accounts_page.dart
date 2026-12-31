@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:autonitor/providers/media_provider.dart';
 import 'package:autonitor/ui/accounts/webview_login_page.dart';
 import 'package:autonitor/ui/components/user_avatar.dart';
+import 'package:autonitor/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -413,7 +414,11 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
           enableSuggestions: false,
           smartDashesType: SmartDashesType.disabled,
           smartQuotesType: SmartQuotesType.disabled,
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          style: const TextStyle(
+            fontFamily: 'monospace',
+            fontFamilyFallback: AppTheme.monospaceFallback,
+            fontSize: 12,
+          ),
           decoration: InputDecoration(
             border: const OutlineInputBorder(),
             hintText: 'auth_token=...; twid=u%3D...',
@@ -534,6 +539,7 @@ class _AccountCard extends StatelessWidget {
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: theme.colorScheme.outline,
                               fontFamily: 'monospace',
+                              fontFamilyFallback: AppTheme.monospaceFallback,
                               letterSpacing: 0,
                             ),
                           ),

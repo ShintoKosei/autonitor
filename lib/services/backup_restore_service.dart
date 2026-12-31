@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../models/app_settings.dart';
 import 'database.dart';
+import 'file_export_service.dart';
 import 'log_service.dart';
 
 typedef BackupProgressCallback = void Function(BackupProgress progress);
@@ -118,11 +119,14 @@ class BackupRestoreService {
 
   final AppDatabase _database;
 
-  Future<Uint8List> createConfigBackup(
+  /// Each `create…Backup` writes to a [StagedFile] called [fileName] and never
+  /// holds the backup in memory. The caller must dispose the result.
+  Future<StagedFile> createConfigBackup(
     AppSettings settings, {
+    required String fileName,
     BackupProgressCallback? onProgress,
     BackupCancellationToken? cancellationToken,
-  }) async {
+  }) => _stage(fileName, (file) async {
     cancellationToken?.throwIfCancelled();
     onProgress?.call(
       const BackupProgress(
@@ -131,11 +135,7 @@ class BackupRestoreService {
         currentFileName: configEntryName,
       ),
     );
-    final bytes = Uint8List.fromList(
-      utf8.encode(
-        const JsonEncoder.withIndent('  ').convert(settings.toJson()),
-      ),
-    );
+    await _writeConfig(settings, file);
     cancellationToken?.throwIfCancelled();
     onProgress?.call(
       const BackupProgress(
@@ -144,8 +144,27 @@ class BackupRestoreService {
         currentFileName: configEntryName,
       ),
     );
-    return bytes;
+  });
+
+  Future<StagedFile> _stage(
+    String fileName,
+    Future<void> Function(File file) write,
+  ) async {
+    final staged = await StagedFile.create(fileName);
+    try {
+      await write(staged.file);
+      return staged;
+    } catch (_) {
+      await staged.dispose();
+      rethrow;
+    }
   }
+
+  Future<void> _writeConfig(AppSettings settings, File file) =>
+      file.writeAsString(
+        const JsonEncoder.withIndent('  ').convert(settings.toJson()),
+        flush: true,
+      );
 
   Future<AppSettings> parseConfigBackup(Uint8List bytes) async {
     try {
@@ -180,62 +199,53 @@ class BackupRestoreService {
     }
   }
 
-  Future<Uint8List> createDatabaseBackup({
+  Future<StagedFile> createDatabaseBackup({
+    required String fileName,
     BackupProgressCallback? onProgress,
     BackupCancellationToken? cancellationToken,
-  }) async {
-    final temporaryDirectory = await Directory.systemTemp.createTemp(
-      'autonitor_database_backup_',
+  }) => _stage(fileName, (file) async {
+    cancellationToken?.throwIfCancelled();
+    onProgress?.call(
+      const BackupProgress(
+        completedFiles: 0,
+        totalFiles: 1,
+        currentFileName: databaseEntryName,
+      ),
     );
-    final backupFile = File(p.join(temporaryDirectory.path, databaseEntryName));
+    await _createDatabaseSnapshot(file);
+    cancellationToken?.throwIfCancelled();
+    onProgress?.call(
+      const BackupProgress(
+        completedFiles: 1,
+        totalFiles: 1,
+        currentFileName: databaseEntryName,
+      ),
+    );
+  });
 
-    try {
-      cancellationToken?.throwIfCancelled();
-      onProgress?.call(
-        const BackupProgress(
-          completedFiles: 0,
-          totalFiles: 1,
-          currentFileName: databaseEntryName,
-        ),
-      );
-      await _createDatabaseSnapshot(backupFile);
-      cancellationToken?.throwIfCancelled();
-      final bytes = Uint8List.fromList(await backupFile.readAsBytes());
-      onProgress?.call(
-        const BackupProgress(
-          completedFiles: 1,
-          totalFiles: 1,
-          currentFileName: databaseEntryName,
-        ),
-      );
-      return bytes;
-    } finally {
-      if (await temporaryDirectory.exists()) {
-        await temporaryDirectory.delete(recursive: true);
-      }
-    }
-  }
-
-  Future<Uint8List> createMediaBackup({
+  Future<StagedFile> createMediaBackup({
+    required String fileName,
     BackupProgressCallback? onProgress,
     BackupCancellationToken? cancellationToken,
-  }) async {
+  }) => _stage(fileName, (file) async {
     logger.i('Starting media backup.');
     final files = await _mediaSourceFiles(cancellationToken);
-    final bytes = await _createZipBackup(
-      files,
+    await _encodeZipInWorker(
+      outputPath: file.path,
+      files: files,
       onProgress: onProgress,
       cancellationToken: cancellationToken,
     );
+    cancellationToken?.throwIfCancelled();
     logger.i('Media backup archive created with ${files.length} files.');
-    return bytes;
-  }
+  });
 
-  Future<Uint8List> createFullBackup(
+  Future<StagedFile> createFullBackup(
     AppSettings settings, {
+    required String fileName,
     BackupProgressCallback? onProgress,
     BackupCancellationToken? cancellationToken,
-  }) async {
+  }) => _stage(fileName, (file) async {
     logger.i('Starting full backup. Cookies are excluded.');
     final temporaryDirectory = await Directory.systemTemp.createTemp(
       'autonitor_full_backup_',
@@ -257,7 +267,7 @@ class BackupRestoreService {
           currentFileName: configEntryName,
         ),
       );
-      await configFile.writeAsBytes(await createConfigBackup(settings));
+      await _writeConfig(settings, configFile);
       cancellationToken?.throwIfCancelled();
 
       onProgress?.call(
@@ -286,19 +296,20 @@ class BackupRestoreService {
         ...mediaFiles,
         _ZipSourceFile(manifestFile, manifestEntryName),
       ];
-      final bytes = await _createZipBackup(
-        sources,
+      await _encodeZipInWorker(
+        outputPath: file.path,
+        files: sources,
         onProgress: onProgress,
         cancellationToken: cancellationToken,
       );
+      cancellationToken?.throwIfCancelled();
       logger.i('Full backup archive created with ${sources.length} files.');
-      return bytes;
     } finally {
       if (await temporaryDirectory.exists()) {
         await temporaryDirectory.delete(recursive: true);
       }
     }
-  }
+  });
 
   Future<void> restoreDatabase(Uint8List bytes) async {
     final temporaryDirectory = await Directory.systemTemp.createTemp(
@@ -484,31 +495,6 @@ class BackupRestoreService {
       files.add(_ZipSourceFile(entity, relativePath));
     }
     return files;
-  }
-
-  Future<Uint8List> _createZipBackup(
-    List<_ZipSourceFile> files, {
-    BackupProgressCallback? onProgress,
-    BackupCancellationToken? cancellationToken,
-  }) async {
-    final temporaryDirectory = await Directory.systemTemp.createTemp(
-      'autonitor_zip_backup_',
-    );
-    final outputFile = File(p.join(temporaryDirectory.path, 'backup.zip'));
-    try {
-      await _encodeZipInWorker(
-        outputPath: outputFile.path,
-        files: files,
-        onProgress: onProgress,
-        cancellationToken: cancellationToken,
-      );
-      cancellationToken?.throwIfCancelled();
-      return Uint8List.fromList(await outputFile.readAsBytes());
-    } finally {
-      if (await temporaryDirectory.exists()) {
-        await temporaryDirectory.delete(recursive: true);
-      }
-    }
   }
 
   Future<void> _encodeZipInWorker({
