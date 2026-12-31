@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:autonitor/l10n/app_localizations.dart';
+import 'package:autonitor/ui/components/user_avatar.dart';
 import 'package:autonitor/ui/subpages/user/user_list_page.dart';
 import 'package:diff_match_patch/diff_match_patch.dart' as diff_utils;
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +14,7 @@ class ProfileChangeCard extends StatelessWidget {
   final String? mediaDir;
   final String heroTag;
   final String? avatarLocalPath;
+  final bool showTimestamp;
 
   const ProfileChangeCard({
     super.key,
@@ -22,6 +24,7 @@ class ProfileChangeCard extends StatelessWidget {
     required this.mediaDir,
     required this.heroTag,
     required this.avatarLocalPath,
+    this.showTimestamp = false,
   });
 
   // ===== Unicode 安全处理 =====
@@ -172,22 +175,22 @@ class ProfileChangeCard extends StatelessWidget {
                     },
                   ),
 
-                  // 时间戳
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Text(
-                          _formatTimestamp(),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.outline,
-                            fontSize: 11,
+                  if (showTimestamp)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(
+                            _formatTimestamp(),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.outline,
+                              fontSize: 11,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -256,6 +259,82 @@ class ProfileChangeCard extends StatelessWidget {
         label = l10n.banner;
         icon = Icons.panorama_outlined;
         break;
+    }
+
+    if (field == 'avatar' && oldVal.isNotEmpty) {
+      final isDark = theme.brightness == Brightness.dark;
+      final oldColor = theme.colorScheme.error;
+      final newColor = isDark
+          ? const Color(0xFF4ADE80)
+          : const Color(0xFF16A34A);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 16, color: theme.colorScheme.onSurfaceVariant),
+                const SizedBox(width: 8),
+                Text(
+                  '$label ${l10n.updated}',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: theme.colorScheme.errorContainer.withValues(
+                      alpha: 0.35,
+                    ),
+                    border: Border.all(color: oldColor, width: 2),
+                  ),
+                  child: UserAvatar(
+                    avatarUrl: oldVal,
+                    avatarLocalPath: null,
+                    mediaDir: mediaDir,
+                    radius: 24,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 20,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: (isDark
+                            ? const Color(0xFF14532D)
+                            : const Color(0xFFDCFCE7))
+                        .withValues(alpha: 0.7),
+                    border: Border.all(color: newColor, width: 2),
+                  ),
+                  child: UserAvatar(
+                    avatarUrl: newVal.isNotEmpty ? newVal : null,
+                    avatarLocalPath: avatarLocalPath,
+                    mediaDir: mediaDir,
+                    radius: 24,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
     }
 
     if (field == 'avatar' || field == 'banner') {

@@ -200,7 +200,9 @@ class NewNetworkDataFetcher {
       );
     }
 
-    await Future.wait([fetchFollowers(), fetchFollowing()]);
+    await fetchFollowers();
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await fetchFollowing();
     newUsers
       ..addAll(followerUsers)
       ..addAll(followingUsers);
@@ -388,7 +390,7 @@ class NewNetworkDataFetcher {
         fallbackIds.addAll(toEnrichIds.sublist(cursor));
         break;
       }
-      final concurrency = (remaining == null || remaining > 10) ? 2 : 1;
+      const concurrency = 1;
       final wave = <List<String>>[];
       for (int k = 0; k < concurrency && cursor < toEnrichIds.length; k++) {
         final end = min(cursor + idsChunkSize, toEnrichIds.length);
@@ -397,7 +399,7 @@ class NewNetworkDataFetcher {
       }
       await Future.wait(wave.map(runProfilesByIdsBatch));
       if (cursor < toEnrichIds.length && !profilesByIdsRateLimited) {
-        await Future<void>.delayed(const Duration(milliseconds: 250));
+        await Future<void>.delayed(const Duration(milliseconds: 600));
       }
     }
 
@@ -405,7 +407,7 @@ class NewNetworkDataFetcher {
     final Set<String> workExperienceFallbackIds = fallbackIds.toSet();
     if (fallbackIds.isNotEmpty) {
       const int fallbackChunkSize = 150;
-      const int fallbackConcurrency = 2;
+      const int fallbackConcurrency = 1;
       final gqlNotifier = _ref.read(gqlQueryIdProvider.notifier);
       final usersByScreenNamesQueryId = gqlNotifier
           .getCurrentQueryIdForDisplay('UsersByScreenNames');
@@ -512,7 +514,7 @@ class NewNetworkDataFetcher {
               ),
         ]);
         if (i + fallbackChunkSize * fallbackConcurrency < fallbackIds.length) {
-          await Future<void>.delayed(const Duration(milliseconds: 250));
+          await Future<void>.delayed(const Duration(milliseconds: 500));
         }
       }
     }

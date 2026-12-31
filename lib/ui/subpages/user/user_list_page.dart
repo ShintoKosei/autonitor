@@ -147,82 +147,80 @@ class UserListTile extends StatelessWidget {
   Widget _buildTitleRow(BuildContext context, TwitterUser user) {
     final theme = Theme.of(context);
 
-    return Stack(
-      clipBehavior: Clip.none,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 名字 + @screenName
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Flexible(
-                  child: Text.rich(
-                    TextSpan(
-                      children: _buildHighlightedSpans(
-                        context,
-                        user.name ?? 'Unknown Name',
-                        highlightQuery,
-                        TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.onSurface,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Flexible(
+                    child: Text.rich(
+                      TextSpan(
+                        children: _buildHighlightedSpans(
+                          context,
+                          user.name ?? 'Unknown Name',
+                          highlightQuery,
+                          TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (user.isVerified)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: SvgPicture.asset(
+                        'assets/icon/verified.svg',
+                        width: 18,
+                        height: 18,
+                        colorFilter: const ColorFilter.mode(
+                          Color(0xFF1DA1F2),
+                          BlendMode.srcIn,
                         ),
                       ),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (user.isVerified)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: SvgPicture.asset(
-                      'assets/icon/verified.svg',
-                      width: 18,
-                      height: 18,
-                      colorFilter: const ColorFilter.mode(
-                        Color(0xFF1DA1F2),
-                        BlendMode.srcIn,
+                  if (user.isProtected)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: SvgPicture.asset(
+                        'assets/icon/protected.svg',
+                        width: 18,
+                        height: 18,
+                        colorFilter: ColorFilter.mode(
+                          theme.colorScheme.onSurface,
+                          BlendMode.srcIn,
+                        ),
                       ),
                     ),
-                  ),
-                if (user.isProtected)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: SvgPicture.asset(
-                      'assets/icon/protected.svg',
-                      width: 18,
-                      height: 18,
-                      colorFilter: ColorFilter.mode(
-                        theme.colorScheme.onSurface,
-                        BlendMode.srcIn,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text.rich(
-              TextSpan(
-                children: _buildHighlightedSpans(
-                  context,
-                  "@${user.screenName}",
-                  highlightQuery,
-                  theme.textTheme.bodyMedium?.copyWith(color: theme.hintColor),
-                ),
+                ],
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+              const SizedBox(height: 2),
+              Text.rich(
+                TextSpan(
+                  children: _buildHighlightedSpans(
+                    context,
+                    "@${user.screenName}",
+                    highlightQuery,
+                    theme.textTheme.bodyMedium?.copyWith(color: theme.hintColor),
+                  ),
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
         ),
-
-        // 浮动的 followingLabel
         if (user.isFollowing)
-          Positioned(
-            top: 0,
-            right: 0,
+          Padding(
+            padding: const EdgeInsets.only(left: 8),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
               decoration: BoxDecoration(
@@ -378,8 +376,6 @@ class UserListPage extends ConsumerStatefulWidget {
 }
 
 class _UserListPageState extends ConsumerState<UserListPage> {
-  // [恢复] 路由动画检测，确保转场动画完成后再加载数据
-  bool _routeAnimationCompleted = false;
   late final ScrollController _scrollController;
   int _overridePage = 1;
 
@@ -387,35 +383,6 @@ class _UserListPageState extends ConsumerState<UserListPage> {
   void initState() {
     super.initState();
     _scrollController = ScrollController();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final route = ModalRoute.of(context);
-      final animation = route?.animation;
-
-      if (animation == null) {
-        _markRouteCompleted();
-        return;
-      }
-
-      if (animation.status == AnimationStatus.completed) {
-        _markRouteCompleted();
-      } else {
-        late final AnimationStatusListener listener;
-        listener = (status) {
-          if (status == AnimationStatus.completed) {
-            animation.removeStatusListener(listener);
-            _markRouteCompleted();
-          }
-        };
-        animation.addStatusListener(listener);
-      }
-    });
-  }
-
-  void _markRouteCompleted() {
-    if (!mounted) return;
-    setState(() {
-      _routeAnimationCompleted = true;
-    });
   }
 
   // 字符串清洗函数：修复 UTF-16 错误
@@ -514,9 +481,7 @@ class _UserListPageState extends ConsumerState<UserListPage> {
           ],
         ),
       ),
-      body: !_routeAnimationCompleted
-          ? const Center(child: CircularProgressIndicator())
-          : Builder(
+      body: Builder(
               builder: (context) {
                 // 2. 只有动画完成后，才开始 watch 数据
                 final AsyncValue<UserPagedListState> pagedListAsync;

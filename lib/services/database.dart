@@ -880,7 +880,7 @@ WHERE f.status IS NOT NULL
       }
 
       final knownStatus = statusByUser[display.userId];
-      if (knownStatus != null) {
+      if (knownStatus != null && (oldU == null || wasF != nowF || wasG != nowG)) {
         categories[knownStatus]!.add(display);
         if (knownStatus != 'recovered' &&
             ((wasF && !nowF) || (wasG && !nowG))) {
@@ -984,10 +984,10 @@ WHERE f.status IS NOT NULL
         categories: categories,
       );
     }
+    final runTimeById = {for (final l in logs) l.runId: l.timestamp};
     final latestUsers =
         await (select(followUsers)..where(
-              (t) =>
-                  t.ownerId.equals(ownerId) & t.runId.equals(latestRun.runId),
+              (t) => t.ownerId.equals(ownerId),
             ))
             .get();
     final recentHist =
@@ -1013,8 +1013,11 @@ WHERE f.status IS NOT NULL
       }
       final patches = histByUser[u.userId];
       if (patches == null || patches.isEmpty) {
-        // 本次同步新增用户
-        classifyPair(null, u);
+        final userRunTime = u.runId != null ? runTimeById[u.runId!] : null;
+        if (userRunTime != null && userRunTime.isAfter(prevRun.timestamp)) {
+          // 本次同步期间新增用户
+          classifyPair(null, u);
+        }
         continue;
       }
       Map<String, dynamic>? json;

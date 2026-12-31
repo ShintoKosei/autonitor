@@ -23,7 +23,6 @@ class UserHistoryPage extends ConsumerStatefulWidget {
 }
 
 class _UserHistoryPageState extends ConsumerState<UserHistoryPage> {
-  bool _routeAnimationCompleted = false;
   late final ScrollController _scrollController;
   int? _expandedEntryId;
 
@@ -31,31 +30,6 @@ class _UserHistoryPageState extends ConsumerState<UserHistoryPage> {
   void initState() {
     super.initState();
     _scrollController = ScrollController();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final route = ModalRoute.of(context);
-      final animation = route?.animation;
-
-      if (animation == null || animation.status == AnimationStatus.completed) {
-        _markRouteCompleted();
-      } else {
-        late void Function(AnimationStatus) listener;
-        listener = (status) {
-          if (status == AnimationStatus.completed) {
-            animation.removeStatusListener(listener);
-            _markRouteCompleted();
-          }
-        };
-        animation.addStatusListener(listener);
-      }
-    });
-  }
-
-  void _markRouteCompleted() {
-    if (mounted) {
-      setState(() {
-        _routeAnimationCompleted = true;
-      });
-    }
   }
 
   @override
@@ -70,10 +44,6 @@ class _UserHistoryPageState extends ConsumerState<UserHistoryPage> {
       body: Builder(
         builder: (context) {
           const loadingWidget = Center(child: CircularProgressIndicator());
-
-          if (!_routeAnimationCompleted) {
-            return loadingWidget;
-          }
 
           final params = ProfileHistoryParams(
             ownerId: widget.ownerId,

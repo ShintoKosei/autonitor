@@ -398,11 +398,83 @@ extension _UserDetailPageInfoWidgets on _UserDetailPageState {
             .value ??
         const <String>[];
     if (former.isNotEmpty) {
+      final latest = former.first;
+      final extraCount = former.length - 1;
       items.add(
-        _buildIconText(
-          context,
-          Icons.history,
-          '${l10n.former_usernames}: ${former.map((n) => '@$n').join('  ')}',
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: extraCount > 0
+              ? () {
+                  showModalBottomSheet<void>(
+                    context: context,
+                    showDragHandle: true,
+                    builder: (ctx) => SafeArea(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                            child: Text(
+                              l10n.former_usernames,
+                              style: Theme.of(ctx).textTheme.titleMedium,
+                            ),
+                          ),
+                          Flexible(
+                            child: ListView.builder(
+                              shrinkWrap: true,
+                              itemCount: former.length,
+                              itemBuilder: (ctx, i) {
+                                final handle = '@${former[i]}';
+                                return ListTile(
+                                  leading: const Icon(Icons.history),
+                                  title: Text(handle),
+                                  onTap: () {
+                                    Clipboard.setData(
+                                      ClipboardData(text: handle),
+                                    );
+                                    Navigator.pop(ctx);
+                                  },
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+              : null,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildIconText(
+                context,
+                Icons.history,
+                '${l10n.former_usernames}: @$latest',
+              ),
+              if (extraCount > 0) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '+$extraCount',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       );
     }
