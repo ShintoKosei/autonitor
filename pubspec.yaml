@@ -2,7 +2,7 @@ name: autonitor
 description: "A FOSS Twitter follower analysis app that outperforms paid alternatives."
 publish_to: 'none'
 
-version: 1.0.4+10005
+version: 1.0.5+10006
 
 environment:
   sdk: ^3.9.2
