@@ -4,7 +4,6 @@ import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:autonitor/models/sync_schedule.dart';
 import 'package:autonitor/providers/auth_provider.dart';
 import 'package:autonitor/services/scheduled_sync_service.dart';
-import 'package:autonitor/ui/components/dual_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -176,8 +175,8 @@ class _ScheduledSyncPageState extends ConsumerState<ScheduledSyncPage>
     final cs = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
-    return DualScaffold(
-      title: l10n.scheduled_sync,
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.scheduled_sync)),
       body: scheduleAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),

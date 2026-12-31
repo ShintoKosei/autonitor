@@ -4,9 +4,6 @@ part of 'settings_page.dart';
 // 辅助方法：Section Header
 // ---------------------------------------------------------------------------
 Widget _buildSectionHeader(BuildContext context, String title) {
-  if (AppUiStyleScope.isMiuix(context)) {
-    return DualSectionTitle(title);
-  }
   return Padding(
     padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
     child: Text(
@@ -88,15 +85,6 @@ class _SettingsDropdownTileState<T> extends State<_SettingsDropdownTile<T>>
 
   @override
   Widget build(BuildContext context) {
-    if (AppUiStyleScope.isMiuix(context)) {
-      return DualDropdownTile<T>(
-        title: widget.title,
-        icon: widget.icon,
-        currentValue: widget.currentValue,
-        options: widget.options,
-        onChanged: widget.onChanged,
-      );
-    }
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final textTheme = theme.textTheme;

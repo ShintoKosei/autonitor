@@ -12,7 +12,6 @@ import 'package:autonitor/providers/auth_provider.dart';
 import 'package:autonitor/providers/report_providers.dart';
 import 'package:autonitor/providers/media_provider.dart';
 import 'package:autonitor/ui/subpages/user/profile/user_detail_page.dart';
-import 'package:autonitor/ui/components/dual_ui.dart';
 import 'package:autonitor/ui/components/user_avatar.dart';
 import 'package:autonitor/models/app_settings.dart';
 import 'package:autonitor/providers/settings_provider.dart';
@@ -37,11 +36,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     final activeAccount = ref.watch(activeAccountProvider);
     final authState = ref.watch(activeAccountStateProvider);
 
-    final isMiuix = AppUiStyleScope.isMiuix(context);
-    return DualScaffold(
-      title: l10n.app_title,
-      showBackButton: false,
-      actions: activeAccount == null
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(l10n.app_title),
+        actions: activeAccount == null
           ? const []
           : [
               Builder(
@@ -135,8 +133,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                   );
                 },
               ),
-              DualIconButton(
-                icon: Icons.history_rounded,
+              IconButton(
+                icon: const Icon(Icons.history_rounded),
                 tooltip: l10n.all_db_history,
                 onPressed: () {
                   final cache = ref.read(cacheProvider).valueOrNull;
@@ -152,6 +150,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 },
               ),
             ],
+      ),
       body: !authState.isInitialized
           ? const Center(child: CircularProgressIndicator())
           : activeAccount != null
@@ -165,12 +164,11 @@ class _HomePageState extends ConsumerState<HomePage> {
           : _buildNoAccountState(context, widget.onNavigateToAccounts),
       floatingActionButton: activeAccount == null
           ? null
-          : Padding(
-              padding: EdgeInsets.only(bottom: isMiuix ? 72 : 0),
-              child: DualSyncFab(
-                onPressed: _chooseSyncMode,
-                tooltip: l10n.run,
-              ),
+          : FloatingActionButton(
+              onPressed: _chooseSyncMode,
+              tooltip: l10n.run,
+              shape: const CircleBorder(),
+              child: const Icon(Icons.sync_rounded),
             ),
     );
   }

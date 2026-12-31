@@ -45,10 +45,6 @@ dependencies:
   timezone: ^0.11.2
   material_ui: ^1.14.0
   cupertino_ui: ^1.1.8
-  flutter_miuix:
-    git:
-      url: https://github.com/ChuxinNeko/flutter_miuix.git
-      ref: main
 
 dev_dependencies:
   flutter_test:

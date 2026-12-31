@@ -9,8 +9,8 @@ class AboutPage extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final l10n = AppLocalizations.of(context)!;
 
-    return DualScaffold(
-      title: l10n.about,
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.about)),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
         child: Column(

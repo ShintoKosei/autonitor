@@ -11,8 +11,8 @@ class LogViewerPage extends ConsumerWidget {
     final logs = ref.watch(logHistoryProvider);
     final logText = logs.join('\n');
 
-    return DualScaffold(
-      title: l10n.view_log,
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.view_log)),
       body: Column(
         children: [
           Expanded(

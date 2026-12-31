@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:autonitor/models/twitter_user.dart';
-import 'package:autonitor/ui/components/dual_ui.dart';
 import 'package:autonitor/ui/components/user_avatar.dart';
 import 'package:autonitor/ui/components/profile_change_card.dart';
 import 'package:autonitor/repositories/analysis_report_repository.dart';
@@ -499,20 +498,21 @@ class _UserListPageState extends ConsumerState<UserListPage> {
       categoryKey: widget.categoryKey,
     );
 
-    return DualScaffold(
-      title: getLocalizedTitle(l10n),
-      titleWidget: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(getLocalizedTitle(l10n)),
-          if (widget.subtitle != null && widget.subtitle!.isNotEmpty)
-            Text(
-              widget.subtitle!,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(getLocalizedTitle(l10n)),
+            if (widget.subtitle != null && widget.subtitle!.isNotEmpty)
+              Text(
+                widget.subtitle!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
       body: !_routeAnimationCompleted
           ? const Center(child: CircularProgressIndicator())

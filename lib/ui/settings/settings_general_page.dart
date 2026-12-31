@@ -10,20 +10,6 @@ Widget _buildGeneralSection(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       _buildSectionHeader(context, l10n.general),
-      DualDropdownTile<UiStyle>(
-        title: l10n.ui_style,
-        icon: Icons.style_outlined,
-        currentValue: settings.uiStyle,
-        options: {
-          UiStyle.miuix: l10n.ui_style_miuix,
-          UiStyle.material: l10n.ui_style_material,
-        },
-        onChanged: (newValue) {
-          if (newValue != null) {
-            ref.read(settingsProvider.notifier).updateUiStyle(newValue);
-          }
-        },
-      ),
       _SettingsDropdownTile<String>(
         title: l10n.language,
         icon: Icons.language,

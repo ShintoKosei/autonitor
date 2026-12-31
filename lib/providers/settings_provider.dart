@@ -50,14 +50,6 @@ class SettingsNotifier extends StateNotifier<AsyncValue<AppSettings>> {
     await _settingsService.saveSettings(normalized);
   }
 
-  Future<void> updateUiStyle(UiStyle style) async {
-    final currentState = state;
-    if (currentState is! AsyncData<AppSettings>) return;
-    final newState = currentState.value.copyWith(uiStyle: style);
-    state = AsyncValue.data(newState);
-    await _settingsService.saveSettings(newState);
-  }
-
   Future<void> updateTrustedCircleHandles(List<String> handles) async {
     final currentState = state;
     if (currentState is! AsyncData<AppSettings>) return;

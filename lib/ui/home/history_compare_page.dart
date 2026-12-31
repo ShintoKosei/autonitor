@@ -9,7 +9,6 @@ import 'package:autonitor/ui/components/user_avatar.dart';
 import 'package:autonitor/ui/subpages/user/profile/user_detail_page.dart';
 import 'package:autonitor/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:autonitor/ui/components/dual_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 class HistoryComparePage extends ConsumerWidget {
@@ -22,8 +21,8 @@ class HistoryComparePage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final mediaDir = ref.watch(appSupportDirProvider).value;
 
-    return DualScaffold(
-      title: l10n.compare_with_latest,
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.compare_with_latest)),
       body: FutureBuilder<HistoryCompareResult?>(
         future: ref.read(databaseProvider).compareHistoryWithLatest(ownerId),
         builder: (context, snapshot) {

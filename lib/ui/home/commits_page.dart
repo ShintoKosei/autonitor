@@ -1,6 +1,5 @@
 import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:autonitor/providers/commits_provider.dart';
-import 'package:autonitor/ui/components/dual_ui.dart';
 import 'package:autonitor/services/database.dart';
 import 'package:autonitor/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -57,19 +56,28 @@ class _CommitsPageState extends ConsumerState<CommitsPage> {
         .map((l) => l.runId)
         .toList();
 
-    return DualScaffold(
-      title: _selectMode ? l10n.selected_count(_selected.length) : 'History Commits',
-      onBack: _selectMode ? _exitSelect : null,
-      actions: _selectMode
-          ? [
-              DualIconButton(
-                tooltip: l10n.select_all,
-                icon: Icons.select_all_rounded,
-                onPressed: () => setState(() => _selected.addAll(selectable)),
-              ),
-            ]
-          : const [],
-      bottomBar: _selectMode ? _buildSelectionBar(context, viewing) : null,
+    return Scaffold(
+      appBar: AppBar(
+        leading: _selectMode
+            ? IconButton(
+                icon: const Icon(Icons.close_rounded),
+                onPressed: _exitSelect,
+              )
+            : null,
+        title: Text(
+          _selectMode ? l10n.selected_count(_selected.length) : 'History Commits',
+        ),
+        actions: _selectMode
+            ? [
+                IconButton(
+                  tooltip: l10n.select_all,
+                  icon: const Icon(Icons.select_all_rounded),
+                  onPressed: () => setState(() => _selected.addAll(selectable)),
+                ),
+              ]
+            : const [],
+      ),
+      bottomNavigationBar: _selectMode ? _buildSelectionBar(context, viewing) : null,
       body: Column(
         children: [
           if (viewing != null) _buildViewingBanner(context, viewing),

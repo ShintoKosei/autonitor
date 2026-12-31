@@ -5,8 +5,6 @@ enum AvatarQuality { low, high }
 
 enum MediaSaveScope { all, followingOnly, mutualOnly, trustedCircle }
 
-enum UiStyle { miuix, material }
-
 enum HistoryStrategy { saveAll, saveLatest, saveLastN }
 
 /// The data collection plan selected immediately before a sync.
@@ -52,7 +50,6 @@ class AppSettings {
   final Locale? locale;
   final ThemeMode themeMode;
   final ThemeColor theme;
-  final UiStyle uiStyle;
   final String apiRequestMode;
   final String remoteFastApiUrl;
   final String fastApiApiKey;
@@ -81,7 +78,6 @@ class AppSettings {
     this.customGqlQueryIds = const {},
     this.gqlQueryIdSource = QueryIdSource.apiDocument,
     this.theme = ThemeColor.defaultThemeColor,
-    this.uiStyle = UiStyle.miuix,
     this.apiRequestMode = 'dio',
     this.remoteFastApiUrl = '',
     this.fastApiApiKey = '',
@@ -91,7 +87,6 @@ class AppSettings {
     Object? locale = _localeNotProvided,
     ThemeMode? themeMode,
     ThemeColor? theme,
-    UiStyle? uiStyle,
     bool? saveAvatarHistory,
     bool? saveBannerHistory,
     MediaSaveScope? mediaSaveScope,
@@ -112,7 +107,6 @@ class AppSettings {
           : locale as Locale?,
       themeMode: themeMode ?? this.themeMode,
       theme: theme ?? this.theme,
-      uiStyle: uiStyle ?? this.uiStyle,
       saveAvatarHistory: saveAvatarHistory ?? this.saveAvatarHistory,
       saveBannerHistory: saveBannerHistory ?? this.saveBannerHistory,
       mediaSaveScope: mediaSaveScope ?? this.mediaSaveScope,
@@ -134,7 +128,6 @@ class AppSettings {
     'countryCode': locale?.countryCode,
     'themeMode': themeMode.name,
     'theme': theme.name,
-    'uiStyle': uiStyle.name,
     'saveAvatarHistory': saveAvatarHistory,
     'saveBannerHistory': saveBannerHistory,
     'mediaSaveScope': mediaSaveScope.name,
@@ -171,10 +164,6 @@ class AppSettings {
       theme: (json['theme'] as String?).toEnum(
         ThemeColor.values,
         defaultSettings.theme,
-      ),
-      uiStyle: (json['uiStyle'] as String?).toEnum(
-        UiStyle.values,
-        defaultSettings.uiStyle,
       ),
       saveAvatarHistory:
           json['saveAvatarHistory'] as bool? ??

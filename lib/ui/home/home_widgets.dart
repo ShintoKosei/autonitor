@@ -423,19 +423,14 @@ extension _HomePageWidgets on _HomePageState {
       };
     }
 
-    final isMiuix = AppUiStyleScope.isMiuix(context);
     return ListView(
-      padding: EdgeInsets.fromLTRB(
-        isMiuix ? 12.0 : 16.0,
-        12.0,
-        isMiuix ? 12.0 : 16.0,
-        isMiuix ? 160.0 : 88.0,
-      ),
+      padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 88.0),
       children: <Widget>[
         _buildUserProfileCard(context, cache),
         const SizedBox(height: 12),
-        DualCard(
+        Card(
           margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
               _buildDetailListItem(

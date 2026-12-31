@@ -47,8 +47,8 @@ class _GraphQLPathPageState extends ConsumerState<GraphQLPathPage> {
       }
     }
 
-    return DualScaffold(
-      title: l10n.graphql_path_config,
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.graphql_path_config)),
       body: Column(
         children: [
           Expanded(
