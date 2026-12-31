@@ -11,6 +11,29 @@ import '../../l10n/app_localizations.dart';
 import '../../models/account.dart';
 import '../../services/log_service.dart';
 
+class AccountLoadRetry extends ConsumerWidget {
+  const AccountLoadRetry({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(l10n.account_load_failed),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: () => ref.read(accountsProvider.notifier).loadAccounts(),
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(l10n.refresh),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class AccountsPage extends ConsumerStatefulWidget {
   final bool useSideNav;
   const AccountsPage({super.key, this.useSideNav = false});
@@ -80,7 +103,14 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
       ),
     );
     if (confirmed == true && mounted) {
-      ref.read(accountsProvider.notifier).removeAccount(account.id);
+      try {
+        await ref.read(accountsProvider.notifier).removeAccount(account.id);
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.account_delete_failed)));
+      }
     }
   }
 
@@ -317,6 +347,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final accounts = ref.watch(accountsProvider);
+    final auth = ref.watch(activeAccountStateProvider);
     final mediaDir = ref.watch(appSupportDirProvider).value;
     final theme = Theme.of(context);
 
@@ -335,7 +366,11 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
             ),
         ],
       ),
-      body: accounts.isEmpty
+      body: auth.loadFailed
+          ? const AccountLoadRetry()
+          : !auth.isInitialized
+          ? const Center(child: CircularProgressIndicator())
+          : accounts.isEmpty
           ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -386,12 +421,14 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                 );
               },
             ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _navigateAndAddAccount(context),
-        tooltip: l10n.new_account,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.add_rounded),
-      ),
+      floatingActionButton: !auth.isInitialized
+          ? null
+          : FloatingActionButton(
+              onPressed: () => _navigateAndAddAccount(context),
+              tooltip: l10n.new_account,
+              shape: const CircleBorder(),
+              child: const Icon(Icons.add_rounded),
+            ),
     );
   }
 

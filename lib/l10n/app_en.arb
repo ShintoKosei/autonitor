@@ -402,6 +402,9 @@
   "@recovered": {
     "description": "Localized text for the recovered message."
   },
+  "account_load_failed": "Could not load accounts.",
+  "account_delete_failed": "Could not delete the account.",
+  "restore_reload_failed": "The database was restored. Retry loading accounts on the Accounts tab.",
   "failed_to_load_user_list": "Failed to load user list",
   "@failed_to_load_user_list": {
     "description": "Localized text for the failed_to_load_user_list message."

@@ -46,7 +46,9 @@ void main() {
   });
 
   test('database backup can be restored', () async {
-    await db.into(db.loggedAccounts).insert(LoggedAccountsCompanion.insert(id: 'a'));
+    await db
+        .into(db.loggedAccounts)
+        .insert(LoggedAccountsCompanion.insert(id: 'a'));
     final staged = await service.createDatabaseBackup(fileName: 'x.db');
     addTearDown(staged.dispose);
     await db.delete(db.loggedAccounts).go();
@@ -79,22 +81,27 @@ void main() {
   });
 
   test('a cancelled backup throws and leaves no staged directory', () async {
-    Set<String> stagedDirectories() => Directory.systemTemp
-        .listSync()
-        .map((e) => p.basename(e.path))
-        .where((name) => name.startsWith('autonitor_export_'))
-        .toSet();
-    final before = stagedDirectories();
+    // Other test isolates can be exporting at the same time. Observe only
+    // this operation, including the directory before it contains a file.
+    final root = await Directory(p.join(support.path, 'staging')).create();
     final token = BackupCancellationToken();
-
+    Directory? staged;
     await expectLater(
-      service.createDatabaseBackup(
-        fileName: 'x.db',
-        cancellationToken: token,
-        onProgress: (_) => token.cancel(),
+      IOOverrides.runZoned(
+        () => service.createDatabaseBackup(
+          fileName: 'x.db',
+          cancellationToken: token,
+          onProgress: (_) {
+            staged = root.listSync().whereType<Directory>().single;
+            token.cancel();
+          },
+        ),
+        getSystemTempDirectory: () => root,
       ),
       throwsA(isA<BackupCancelledException>()),
     );
-    expect(stagedDirectories().difference(before), isEmpty);
+    expect(staged, isNotNull);
+    expect(await staged!.exists(), isFalse);
+    expect(root.listSync(), isEmpty);
   });
 }

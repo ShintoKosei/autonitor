@@ -84,6 +84,14 @@ class BackupCancelledException implements Exception {
   String toString() => 'Backup cancelled.';
 }
 
+/// An export of a historical view would persist temporary relationship rows.
+class BackupHistoryActiveException implements Exception {
+  const BackupHistoryActiveException();
+
+  @override
+  String toString() => 'Return to the latest snapshot before backing up.';
+}
+
 class _ZipSourceFile {
   const _ZipSourceFile(this.file, this.archivePath);
 
@@ -95,7 +103,11 @@ class _ZipSourceFile {
 /// they remain in platform secure storage and must be entered again after an
 /// account database is restored on another device.
 class BackupRestoreService {
-  BackupRestoreService(this._database);
+  BackupRestoreService(
+    this._database, {
+    this.currentSettings,
+    this.supportDirectory,
+  });
 
   static const String configEntryName = 'settings.json';
   static const String databaseEntryName = 'autonitor_data.db';
@@ -115,9 +127,14 @@ class BackupRestoreService {
 
   /// Tables introduced after the backup format was fixed. A backup made before
   /// schema v8 has no `screen_name_history`; it must stay restorable.
-  static const List<String> _optionalDatabaseTables = ['screen_name_history'];
+  static const List<String> _optionalDatabaseTables = [
+    'screen_name_history',
+    'history_run_links',
+  ];
 
   final AppDatabase _database;
+  final AppSettings? currentSettings;
+  final Directory? supportDirectory;
 
   /// Each `create…Backup` writes to a [StagedFile] called [fileName] and never
   /// holds the backup in memory. The caller must dispose the result.
@@ -160,11 +177,29 @@ class BackupRestoreService {
     }
   }
 
-  Future<void> _writeConfig(AppSettings settings, File file) =>
-      file.writeAsString(
-        const JsonEncoder.withIndent('  ').convert(settings.toJson()),
-        flush: true,
-      );
+  // Older settings could embed credentials in an endpoint's user info,
+  // query or fragment. These must not travel with an exported configuration.
+  void _removeSecrets(Map<String, dynamic> config) {
+    config.remove('fastApiApiKey');
+    final url = config['remoteFastApiUrl'];
+    if (url is! String || url.isEmpty) return;
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      config.remove('remoteFastApiUrl');
+    }
+  }
+
+  Future<void> _writeConfig(AppSettings settings, File file) {
+    final values = settings.toJson();
+    _removeSecrets(values);
+    return file.writeAsString(
+      const JsonEncoder.withIndent('  ').convert(values),
+      flush: true,
+    );
+  }
 
   Future<AppSettings> parseConfigBackup(Uint8List bytes) async {
     try {
@@ -174,15 +209,25 @@ class BackupRestoreService {
           'The configuration root must be a JSON object.',
         );
       }
-      return AppSettings.fromJson(decoded);
-    } on FormatException {
-      rethrow;
-    } catch (error, stackTrace) {
-      logger.e(
-        'Invalid configuration backup',
-        error: error,
-        stackTrace: stackTrace,
+      // Old exports may include a secret. Never import it, and never forward
+      // a device key to a different server selected by an imported file.
+      _removeSecrets(decoded);
+      if (!decoded.keys.any(AppSettings().toJson().containsKey)) {
+        throw const FormatException('Unrecognized settings.');
+      }
+      final local = currentSettings;
+      if (local != null && !decoded.containsKey('remoteFastApiUrl')) {
+        decoded['remoteFastApiUrl'] = local.remoteFastApiUrl;
+      }
+      final restored = AppSettings.fromJson(decoded);
+      return restored.copyWith(
+        fastApiApiKey:
+            local != null && restored.remoteFastApiUrl == local.remoteFastApiUrl
+            ? local.fastApiApiKey
+            : '',
       );
+    } catch (_) {
+      // JSON decoder errors may contain the original key or other input.
       throw const FormatException('Invalid configuration file.');
     }
   }
@@ -230,6 +275,23 @@ class BackupRestoreService {
   }) => _stage(fileName, (file) async {
     logger.i('Starting media backup.');
     final files = await _mediaSourceFiles(cancellationToken);
+    if (files.isEmpty) {
+      // Distinguish an intentional empty backup from an unrelated ZIP. The
+      // latter must never be allowed to wipe the current media directory.
+      final archive = Archive()
+        ..add(
+          ArchiveFile.string(
+            manifestEntryName,
+            jsonEncode({
+              'type': 'media',
+              'formatVersion': _backupFormatVersion,
+            }),
+          ),
+        );
+      await file.writeAsBytes(ZipEncoder().encode(archive), flush: true);
+      cancellationToken?.throwIfCancelled();
+      return;
+    }
     await _encodeZipInWorker(
       outputPath: file.path,
       files: files,
@@ -375,16 +437,32 @@ class BackupRestoreService {
       'autonitor_media_restore_',
     );
     try {
-      await _extractBackupArchiveInWorker(
+      final extracted = await _extractBackupArchiveInWorker(
         sourcePath: sourceFile.path,
         outputDirectory: temporaryDirectory.path,
         onProgress: onProgress,
       );
-      onProgress?.call(
-        const RestoreProgress(stage: RestoreStage.replacingMedia),
-      );
+      if (extracted['hasDatabase']! || extracted['hasConfig']!) {
+        throw const FormatException('Expected a media-only backup.');
+      }
+      if (!extracted['hasMedia']!) {
+        if (!extracted['hasManifest']!) {
+          throw const FormatException('Missing media backup contents.');
+        }
+        final manifest = jsonDecode(
+          await File(
+            p.join(temporaryDirectory.path, manifestEntryName),
+          ).readAsString(),
+        );
+        if (manifest is! Map<String, dynamic> ||
+            manifest['type'] != 'media' ||
+            manifest['formatVersion'] != _backupFormatVersion) {
+          throw const FormatException('Invalid media manifest.');
+        }
+      }
       await _replaceMediaDirectory(
         Directory(p.join(temporaryDirectory.path, mediaDirectoryName)),
+        onProgress: onProgress,
       );
     } finally {
       if (await temporaryDirectory.exists()) {
@@ -451,15 +529,10 @@ class BackupRestoreService {
 
       // Validate every component before changing application data.
       await _validateDatabaseFile(databaseFile);
-      onProgress?.call(
-        const RestoreProgress(stage: RestoreStage.importingDatabase),
-      );
-      await _restoreDatabaseFile(databaseFile, skipValidation: true);
-      onProgress?.call(
-        const RestoreProgress(stage: RestoreStage.replacingMedia),
-      );
       await _replaceMediaDirectory(
         Directory(p.join(temporaryDirectory.path, mediaDirectoryName)),
+        databaseFile: databaseFile,
+        onProgress: onProgress,
       );
       return settings;
     } finally {
@@ -470,6 +543,9 @@ class BackupRestoreService {
   }
 
   Future<void> _createDatabaseSnapshot(File backupFile) async {
+    if (await _hasHistoryView('main', await _tableNames('main'))) {
+      throw const BackupHistoryActiveException();
+    }
     // VACUUM INTO asks SQLite to create a consistent snapshot even while the
     // application keeps its normal database connection open. SQLite does not
     // reliably support a bound parameter for this statement on every bundled
@@ -481,14 +557,21 @@ class BackupRestoreService {
   Future<List<_ZipSourceFile>> _mediaSourceFiles(
     BackupCancellationToken? cancellationToken,
   ) async {
-    final supportDirectory = await getApplicationSupportDirectory();
+    final supportDirectory =
+        this.supportDirectory ?? await getApplicationSupportDirectory();
     final mediaDirectory = Directory(
       p.join(supportDirectory.path, mediaDirectoryName),
     );
+    if (await FileSystemEntity.isLink(mediaDirectory.path)) {
+      throw const FileSystemException('Unexpected link at media directory.');
+    }
     if (!await mediaDirectory.exists()) return [];
 
     final files = <_ZipSourceFile>[];
-    await for (final entity in mediaDirectory.list(recursive: true)) {
+    await for (final entity in mediaDirectory.list(
+      recursive: true,
+      followLinks: false,
+    )) {
       cancellationToken?.throwIfCancelled();
       if (entity is! File) continue;
       final relativePath = p.relative(entity.path, from: supportDirectory.path);
@@ -534,9 +617,6 @@ class BackupRestoreService {
             completedFiles: event['completedFiles'] as int,
             totalFiles: event['totalFiles'] as int,
             currentFileName: event['currentFileName'] as String,
-          );
-          logger.d(
-            'Compressing backup file ${progress.completedFiles + 1}/${progress.totalFiles}: ${progress.currentFileName}',
           );
           onProgress?.call(progress);
           break;
@@ -631,27 +711,83 @@ class BackupRestoreService {
     }
   }
 
-  Future<void> _replaceMediaDirectory(Directory stagedMediaDirectory) async {
-    final supportDirectory = await getApplicationSupportDirectory();
-    final mediaDirectory = Directory(
-      p.join(supportDirectory.path, mediaDirectoryName),
-    );
-
-    if (await mediaDirectory.exists()) {
-      await mediaDirectory.delete(recursive: true);
+  Future<void> _replaceMediaDirectory(
+    Directory staged, {
+    File? databaseFile,
+    RestoreProgressCallback? onProgress,
+  }) async {
+    final support = supportDirectory ?? await getApplicationSupportDirectory();
+    await support.create(recursive: true);
+    final live = Directory(p.join(support.path, mediaDirectoryName));
+    if (await FileSystemEntity.isLink(live.path)) {
+      throw const FileSystemException('Unexpected link at media directory.');
     }
-    await mediaDirectory.create(recursive: true);
-    if (!await stagedMediaDirectory.exists()) return;
+    final swap = await support.createTemp('.autonitor_restore_');
+    final previous = Directory(p.join(swap.path, 'previous'));
+    final next = Directory(p.join(swap.path, 'next'));
+    var moved = false;
+    var installed = false;
+    var committed = false;
+    try {
+      // Build the replacement on the same volume before moving any live data.
+      if (await staged.exists()) {
+        try {
+          await staged.rename(next.path);
+        } on FileSystemException {
+          await next.create();
+          await for (final entry in staged.list(
+            recursive: true,
+            followLinks: false,
+          )) {
+            if (entry is! File) continue;
+            final target = File(
+              p.join(next.path, p.relative(entry.path, from: staged.path)),
+            );
+            await target.parent.create(recursive: true);
+            await entry.copy(target.path);
+          }
+        }
+      } else {
+        await next.create();
+      }
 
-    await for (final entity in stagedMediaDirectory.list(recursive: true)) {
-      if (entity is! File) continue;
-      final relativePath = p.relative(
-        entity.path,
-        from: stagedMediaDirectory.path,
-      );
-      final target = File(p.join(mediaDirectory.path, relativePath));
-      await target.parent.create(recursive: true);
-      await entity.copy(target.path);
+      Future<void> install() async {
+        onProgress?.call(
+          const RestoreProgress(stage: RestoreStage.replacingMedia),
+        );
+        if (await live.exists()) {
+          await live.rename(previous.path);
+          moved = true;
+        }
+        await next.rename(live.path);
+        installed = true;
+      }
+
+      if (databaseFile == null) {
+        await install();
+      } else {
+        onProgress?.call(
+          const RestoreProgress(stage: RestoreStage.importingDatabase),
+        );
+        // A failed media swap aborts SQLite import. If commit itself fails,
+        // put the original media directory back as well.
+        await _restoreDatabaseFile(
+          databaseFile,
+          skipValidation: true,
+          beforeCommit: install,
+        );
+      }
+      committed = true;
+    } catch (_) {
+      if (installed) await live.rename(next.path);
+      if (moved) {
+        await previous.rename(live.path);
+        moved = false;
+      }
+      rethrow;
+    } finally {
+      // Keep the old directory recoverable if its rollback rename failed.
+      if (committed || !moved) await swap.delete(recursive: true);
     }
   }
 
@@ -659,6 +795,7 @@ class BackupRestoreService {
     File sourceFile, {
     bool skipValidation = false,
     void Function()? onBeforeImport,
+    Future<void> Function()? beforeCommit,
   }) async {
     if (!skipValidation) await _validateDatabaseFile(sourceFile);
     onBeforeImport?.call();
@@ -667,24 +804,23 @@ class BackupRestoreService {
     ]);
     try {
       final sourceTables = await _tableNames('restore_source');
-      final insertStatements = <String>[
-        for (final table in [
-          ..._databaseTables,
-          ..._optionalDatabaseTables.where(sourceTables.contains),
-        ])
-          await _copyTableStatement(table),
-      ];
-      await _database.customStatement('PRAGMA foreign_keys = OFF');
+      final wasViewing = await _hasHistoryView('restore_source', sourceTables);
       await _database.transaction(() async {
+        await _database.resetHistoryForRestore();
         // Child tables must be cleared before their referenced account rows.
         for (final table in [
           ..._optionalDatabaseTables,
           ..._databaseTables.reversed,
         ]) {
-          await _database.customStatement('DELETE FROM $table');
+          await _database.customStatement('DELETE FROM main.$table');
         }
-        for (final statement in insertStatements) {
-          await _database.customStatement(statement);
+        for (final table in [
+          ..._databaseTables,
+          ..._optionalDatabaseTables.where(sourceTables.contains),
+        ]) {
+          await _database.customStatement(
+            await _copyTableStatement(table, wasViewing: wasViewing),
+          );
         }
         if (!sourceTables.contains('screen_name_history')) {
           // Same backfill the v8 migration runs, so former usernames stay
@@ -693,26 +829,51 @@ class BackupRestoreService {
             AppDatabase.screenNameHistoryBackfillSql,
           );
         }
+        await beforeCommit?.call();
       });
     } finally {
-      await _database.customStatement('PRAGMA foreign_keys = ON');
-      await _database.customStatement('DETACH DATABASE restore_source');
+      // COMMIT already decided which media directory belongs to the database.
+      // A cleanup failure must not roll back just the files or mask an import error.
+      try {
+        await _database.customStatement('DETACH DATABASE restore_source');
+      } catch (_) {
+        logger.w('Could not detach the backup database after restore.');
+      }
     }
   }
 
   /// Copies by column name. `SELECT *` is positional, and the physical column
   /// order differs between fresh installs (declaration order) and upgraded ones
   /// (`ALTER TABLE ADD COLUMN` always appends).
-  Future<String> _copyTableStatement(String table) async {
+  Future<String> _copyTableStatement(
+    String table, {
+    required bool wasViewing,
+  }) async {
     final columns = (await _tableColumns(
       'main',
       table,
     )).map((column) => '"$column"').join(', ');
-    return 'INSERT INTO main.$table ($columns) '
+    final copy =
+        'INSERT INTO main.$table ($columns) '
         'SELECT $columns FROM restore_source.$table';
+    if (table != 'follow_users' || !wasViewing) return copy;
+    // Older exports could capture the temporary view. The backup table, not
+    // that view, contains the latest rows for the affected owners.
+    final owners = "(${_viewOwners('restore_source')})";
+    return '$copy WHERE owner_id NOT IN $owners '
+        'UNION ALL SELECT $columns FROM restore_source.follow_users_view_backup '
+        'WHERE owner_id IN $owners';
   }
 
   Future<void> _validateDatabaseFile(File sourceFile) async {
+    final input = await sourceFile.open();
+    try {
+      if (String.fromCharCodes(await input.read(16)) != 'SQLite format 3\x00') {
+        throw const FormatException('Invalid database backup.');
+      }
+    } finally {
+      await input.close();
+    }
     await _database.customStatement('ATTACH DATABASE ? AS validation_source', [
       sourceFile.path,
     ]);
@@ -723,11 +884,25 @@ class BackupRestoreService {
           'The selected database is not an Autonitor backup.',
         );
       }
+      final wasViewing = await _hasHistoryView('validation_source', tables);
+      if (wasViewing && !tables.contains('follow_users_view_backup')) {
+        throw const FormatException('Missing latest relationship rows.');
+      }
       for (final table in [
         ..._databaseTables,
         ..._optionalDatabaseTables.where(tables.contains),
+        if (wasViewing) 'follow_users_view_backup',
+        if (wasViewing) 'history_view_state',
       ]) {
-        final currentColumns = await _tableColumns('main', table);
+        final currentColumns = switch (table) {
+          'history_run_links' => const ['anchor', 'run_id'],
+          'history_view_state' => const ['owner_id', 'run_id'],
+          'follow_users_view_backup' => await _tableColumns(
+            'main',
+            'follow_users',
+          ),
+          _ => await _tableColumns('main', table),
+        };
         final sourceColumns = await _tableColumns('validation_source', table);
         if (currentColumns.length != sourceColumns.length ||
             !currentColumns.toSet().containsAll(sourceColumns)) {
@@ -736,10 +911,61 @@ class BackupRestoreService {
           );
         }
       }
+      if (wasViewing) {
+        final invalidView = await _database
+            .customSelect(
+              'SELECT 1 FROM validation_source.history_view_state s '
+              'JOIN validation_source.logged_accounts a ON a.id=s.owner_id '
+              'LEFT JOIN validation_source.sync_logs l ON l.owner_id=s.owner_id AND l.run_id=s.run_id '
+              'WHERE l.id IS NULL LIMIT 1',
+            )
+            .getSingleOrNull();
+        if (invalidView != null) {
+          throw const FormatException('Missing historical snapshot.');
+        }
+        final missing = await _database
+            .customSelect(
+              'SELECT 1 FROM validation_source.follow_users u '
+              'JOIN validation_source.history_view_state s ON s.owner_id=u.owner_id '
+              'JOIN validation_source.logged_accounts a ON a.id=s.owner_id '
+              'LEFT JOIN validation_source.follow_users_view_backup b '
+              'ON b.owner_id=u.owner_id AND b.user_id=u.user_id '
+              'WHERE b.user_id IS NULL LIMIT 1',
+            )
+            .getSingleOrNull();
+        if (missing != null) {
+          throw const FormatException('Incomplete latest snapshot.');
+        }
+      }
+      if (tables.contains('history_run_links')) {
+        final broken = await _database
+            .customSelect(
+              'SELECT 1 FROM validation_source.history_run_links h '
+              'LEFT JOIN validation_source.sync_logs l ON h.anchor=l.id '
+              'WHERE l.id IS NULL LIMIT 1',
+            )
+            .getSingleOrNull();
+        if (broken != null) {
+          throw const FormatException('Missing history anchor.');
+        }
+      }
     } finally {
       await _database.customStatement('DETACH DATABASE validation_source');
     }
   }
+
+  // Older versions left temporary views behind when an account was removed.
+  // They have no owner to switch back and must not affect any other account.
+  String _viewOwners(String schema) =>
+      'SELECT s.owner_id FROM $schema.history_view_state s '
+      'JOIN $schema.logged_accounts a ON a.id=s.owner_id';
+
+  Future<bool> _hasHistoryView(String schema, Set<String> tables) async =>
+      tables.contains('history_view_state') &&
+      await _database
+              .customSelect('${_viewOwners(schema)} LIMIT 1')
+              .getSingleOrNull() !=
+          null;
 
   Future<Set<String>> _tableNames(String database) async {
     final rows = await _database
@@ -779,15 +1005,33 @@ Map<String, bool> _extractBackupArchiveToDirectory(
     'hasManifest': false,
     'hasConfig': false,
     'hasDatabase': false,
+    'hasMedia': false,
   };
 
   try {
     archive = ZipDecoder().decodeStream(input, verify: true);
+    // The original media exporter emitted a bare end-of-central-directory
+    // record for an empty library. Accept only that exact legacy encoding.
+    if (archive.files.isEmpty && sourceFile.lengthSync() == 22) {
+      final record = sourceFile.readAsBytesSync();
+      extracted['hasMedia'] =
+          record.buffer.asByteData().getUint32(0, Endian.little) ==
+              0x06054b50 &&
+          record.skip(4).every((byte) => byte == 0);
+    }
     final files = <(ArchiveFile, String)>[];
+    final paths = <String>{};
     for (final entry in archive.files) {
+      if (entry.isSymbolicLink) {
+        throw const FormatException('Unexpected archive link.');
+      }
       if (!entry.isFile) continue;
       final relativePath = _archiveEntryRelativePath(entry.name);
-      if (relativePath != null) files.add((entry, relativePath));
+      if (relativePath == null) continue;
+      if (!paths.add(relativePath)) {
+        throw const FormatException('Duplicate archive entry.');
+      }
+      files.add((entry, relativePath));
     }
 
     for (var index = 0; index < files.length; index++) {
@@ -799,6 +1043,8 @@ Map<String, bool> _extractBackupArchiveToDirectory(
         extracted['hasConfig'] = true;
       } else if (relativePath == BackupRestoreService.databaseEntryName) {
         extracted['hasDatabase'] = true;
+      } else {
+        extracted['hasMedia'] = true;
       }
 
       final target = File(p.join(outputRoot.path, relativePath));
@@ -836,10 +1082,13 @@ String? _archiveEntryRelativePath(String entryName) {
     '${BackupRestoreService.mediaDirectoryName}/',
   );
   final isSafeMediaPath =
+      claimedMediaPath &&
+      normalized == entryName &&
       normalized.startsWith('${BackupRestoreService.mediaDirectoryName}/') &&
       !normalized.contains('../') &&
       !p.posix.isAbsolute(normalized) &&
-      !entryName.contains('\\\\');
+      !entryName.contains('\\') &&
+      !entryName.contains('\x00');
   if (claimedMediaPath && !isSafeMediaPath) {
     throw const FormatException('Unsafe media file path in backup.');
   }

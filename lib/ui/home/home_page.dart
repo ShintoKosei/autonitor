@@ -18,6 +18,7 @@ import 'package:autonitor/models/app_settings.dart';
 import 'package:autonitor/providers/analysis_provider.dart';
 import 'package:autonitor/providers/settings_provider.dart';
 import '../../l10n/app_localizations.dart';
+import '../accounts/accounts_page.dart' show AccountLoadRetry;
 import 'analysis_page.dart';
 
 // Declare parts
@@ -153,7 +154,9 @@ class _HomePageState extends ConsumerState<HomePage> {
               ),
             ],
       ),
-      body: !authState.isInitialized
+      body: authState.loadFailed
+          ? const AccountLoadRetry()
+          : !authState.isInitialized
           ? const Center(child: CircularProgressIndicator())
           : activeAccount != null
           ? Column(

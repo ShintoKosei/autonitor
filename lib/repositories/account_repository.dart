@@ -37,66 +37,102 @@ class AccountRepository {
     this._ref,
   );
 
-  String? _parseidFromCookie(String cookie) {
-    try {
-      final parts = cookie.split(';');
-      final idPart = parts.firstWhere(
-        (part) => part.trim().startsWith('twid='),
-        orElse: () => '',
-      );
-      if (idPart.isNotEmpty) {
-        var valuePart = idPart.split('=')[1].trim();
-        valuePart = Uri.decodeComponent(valuePart);
-        if (valuePart.startsWith('u=')) {
-          final id = valuePart.substring(2);
-          return id.isNotEmpty ? id : null;
-        } else if (valuePart.startsWith('u_')) {
-          final id = valuePart.substring(2);
-          return id.isNotEmpty ? id : null;
-        } else {
-          logger.w("解析 id 失败: id value ($valuePart) 不以 'u=' 或 'u_' 开头");
-          return null;
-        }
+  // Both native and Flutter sign-in must resolve the same owner. Values can
+  // contain an unescaped '='. Never include a malformed cookie in diagnostics.
+  static String? accountIdFromCookie(String cookie) {
+    for (final part in cookie.split(';')) {
+      final field = part.trim();
+      if (!field.startsWith('twid=')) continue;
+      try {
+        final value = Uri.decodeComponent(field.substring(5).trim());
+        return RegExp(r'^u[=_](.+)$').firstMatch(value)?.group(1);
+      } on FormatException {
+        return null;
+      } on ArgumentError {
+        return null;
       }
-      return null;
-    } catch (e, s) {
-      logger.e("Error parsing id from cookie", error: e, stackTrace: s);
-      return null;
     }
+    return null;
   }
 
-  Future<Account> addAccount(String cookie) async {
-    final id = _parseidFromCookie(cookie);
+  Future<Account> addAccount(String cookie, {Duration? profileTimeout}) async {
+    final id = accountIdFromCookie(cookie);
     if (id == null) {
       throw Exception('Unable to parse ID from Cookie');
     }
-    final account = await _fetchAndSaveAccountProfile(id, cookie);
-    await _secureStorage.saveCookie(id, cookie);
-    logger.i("addAccount: Saved cookie to SecureStorage for ID: $id");
-    return account;
+    return _fetchAndSaveAccountProfile(
+      id,
+      cookie,
+      profileTimeout: profileTimeout,
+      saveCredential: true,
+    );
   }
 
   /// Prevents replacing an account's credential with a cookie for another
   /// account. The account ID is the profile `rest_id` persisted by the app.
   Future<void> updateAccountCookie(String accountId, String cookie) async {
-    final cookieAccountId = _parseidFromCookie(cookie);
+    final cookieAccountId = accountIdFromCookie(cookie);
     if (cookieAccountId == null) {
       throw Exception('Unable to parse ID from Cookie');
     }
     if (cookieAccountId != accountId) {
       throw Exception('Cookie twid does not match the target account rest_id.');
     }
-    await _secureStorage.saveCookie(accountId, cookie);
+    final previous = await _secureStorage.getCookie(accountId);
+    if (previous == cookie) return;
+    try {
+      await _writeCookie(accountId, cookie);
+    } catch (_) {
+      await _restoreCookie(accountId, previous);
+      rethrow;
+    }
+  }
+
+  // Some keychain backends can ignore writes. Verify additions, edits,
+  // removals and compensating writes through the same path.
+  Future<void> _writeCookie(String id, String? value) async {
+    if (value == null) {
+      await _secureStorage.deleteCookie(id);
+    } else {
+      await _secureStorage.saveCookie(id, value);
+    }
+    if (await _secureStorage.getCookie(id) != value) {
+      throw StateError('Credential change was not persisted');
+    }
+  }
+
+  // Secure storage is outside SQLite's transaction, even when the write
+  // runs in its callback. A failed verification or commit needs compensation.
+  Future<void> _restoreCookie(String id, String? previous) async {
+    try {
+      await _writeCookie(id, previous);
+    } catch (_) {
+      logger.e('Account credential rollback failed');
+      throw Exception('Failed to restore the previous credential');
+    }
   }
 
   Future<void> removeAccount(String id) async {
+    String? previousCookie;
+    final int deletedRows;
     try {
-      await _secureStorage.deleteCookie(id);
-      logger.i(
-        "AccountRepository: Deleted cookie from SecureStorage for ID $id.",
-      );
-
-      final deletedRows = await _database.transaction(() async {
+      deletedRows = await _database.transaction(() async {
+        // viewingRunId also creates the two lazy history tables on older DBs.
+        await _database.viewingRunId(id);
+        await _database.customStatement(
+          'DELETE FROM follow_users_view_backup WHERE owner_id = ?',
+          [id],
+        );
+        await _database.customStatement(
+          'DELETE FROM history_view_state WHERE owner_id = ?',
+          [id],
+        );
+        await (_database.delete(
+          _database.accountProfileHistory,
+        )..where((tbl) => tbl.ownerId.equals(id))).go();
+        await (_database.delete(
+          _database.screenNameHistory,
+        )..where((tbl) => tbl.ownerId.equals(id))).go();
         await (_database.delete(
           _database.changeReports,
         )..where((tbl) => tbl.ownerId.equals(id))).go();
@@ -109,27 +145,22 @@ class AccountRepository {
         await (_database.delete(
           _database.syncLogs,
         )..where((tbl) => tbl.ownerId.equals(id))).go();
-        return (_database.delete(
+        final count = await (_database.delete(
           _database.loggedAccounts,
         )..where((tbl) => tbl.id.equals(id))).go();
+        previousCookie = await _secureStorage.getCookie(id);
+        if (previousCookie != null) await _writeCookie(id, null);
+        return count;
       });
-
-      if (deletedRows > 0) {
-        logger.i(
-          "AccountRepository: Deleted profile from database for ID $id.",
-        );
-      } else {
-        logger.w(
-          "AccountRepository: Tried to delete profile for ID $id, but it was not found.",
-        );
-      }
-    } catch (e, s) {
-      logger.e(
-        "AccountRepository: Error removing account ID $id",
-        error: e,
-        stackTrace: s,
-      );
-      throw Exception('Failed to remove account: $e');
+    } catch (_) {
+      if (previousCookie != null) await _restoreCookie(id, previousCookie);
+      logger.e('Account removal failed');
+      throw Exception('Failed to remove account');
+    }
+    if (deletedRows > 0) {
+      logger.i("AccountRepository: Deleted profile from database for ID $id.");
+    } else {
+      logger.w("AccountRepository: Profile for ID $id was not found.");
     }
   }
 
@@ -185,11 +216,28 @@ class AccountRepository {
     }
   }
 
-  Future<Account> refreshAccountProfile(Account account) async {
-    return await _fetchAndSaveAccountProfile(account.id, account.cookie);
+  Future<Account> refreshAccountProfile(
+    Account account, {
+    Duration? profileTimeout,
+  }) {
+    return _fetchAndSaveAccountProfile(
+      account.id,
+      account.cookie,
+      profileTimeout: profileTimeout,
+    );
   }
 
-  Future<Account> _fetchAndSaveAccountProfile(String id, String cookie) async {
+  Future<Account> _fetchAndSaveAccountProfile(
+    String id,
+    String cookie, {
+    Duration? profileTimeout,
+    bool saveCredential = false,
+  }) async {
+    final elapsed = Stopwatch()..start();
+    Future<T> bounded<T>(Future<T> work) => profileTimeout == null
+        ? work
+        : work.timeout(profileTimeout - elapsed.elapsed);
+
     // 定义变量 (保持原有结构，以便用于 Account 构造)
     String? name;
     String? screenName;
@@ -217,17 +265,19 @@ class AccountRepository {
       final settings = _ref.read(settingsProvider).valueOrNull ?? AppSettings();
 
       // 1. 获取原始 API 数据
-      final Map<String, dynamic> userProfileJson = await _apiService
-          .getUserByRestId(
-            id,
-            cookie,
-            queryId,
-            extraFeatureSwitches: featureSwitches,
-            extraFieldToggles: fieldToggles,
-            apiRequestMode: settings.apiRequestMode,
-            cffiUrl: settings.remoteFastApiUrl,
-            cffiApiKey: settings.fastApiApiKey,
-          );
+      final request = _apiService.getUserByRestId(
+        id,
+        cookie,
+        queryId,
+        extraFeatureSwitches: featureSwitches,
+        extraFieldToggles: fieldToggles,
+        apiRequestMode: settings.apiRequestMode,
+        cffiUrl: settings.remoteFastApiUrl,
+        cffiApiKey: settings.fastApiApiKey,
+      );
+      // Timing out the whole addAccount future would leave this method
+      // running and able to write a late response to the database and keychain.
+      final userProfileJson = await bounded(request);
       final userData = userProfileJson['data']?['user'];
       if (userData == null) {
         throw Exception("Invalid API response: 'data.user' not found");
@@ -282,7 +332,8 @@ class AccountRepository {
       rethrow;
     }
 
-    // ... 以下数据库事务逻辑保持不变 ...
+    String? previousCookie;
+    bool credentialWriteStarted = false;
     try {
       final settingsValue = _ref.read(settingsProvider);
       final imageService = _ref.read(imageHistoryServiceProvider);
@@ -312,66 +363,51 @@ class AccountRepository {
           "addAccount: Calculated reverse diff (length: ${diffString?.length ?? 'null'}) for ID: $id",
         );
 
-        final String? newAvatarLocalPath = await imageService
-            .processMediaUpdate(
-              ownerId: id,
-              userId: id,
-              mediaType: MediaType.avatar,
-              oldUrl: oldProfile?.avatarUrl,
-              newUrl: avatarUrl,
-              settings: settings,
-            );
+        final String? newAvatarLocalPath = await bounded(
+          imageService.processMediaUpdate(
+            ownerId: id,
+            userId: id,
+            mediaType: MediaType.avatar,
+            oldUrl: oldProfile?.avatarUrl,
+            newUrl: avatarUrl,
+            settings: settings,
+          ),
+        );
 
-        final String? newBannerLocalPath = await imageService
-            .processMediaUpdate(
-              ownerId: id,
-              userId: id,
-              mediaType: MediaType.banner,
-              oldUrl: oldProfile?.bannerUrl,
-              newUrl: bannerUrl,
-              settings: settings,
-            );
+        final String? newBannerLocalPath = await bounded(
+          imageService.processMediaUpdate(
+            ownerId: id,
+            userId: id,
+            mediaType: MediaType.banner,
+            oldUrl: oldProfile?.bannerUrl,
+            newUrl: bannerUrl,
+            settings: settings,
+          ),
+        );
 
-        final avatarPathValue = newAvatarLocalPath != null
-            ? Value<String?>(newAvatarLocalPath)
-            : (avatarUrl == oldProfile?.avatarUrl
-                  ? Value<String?>(oldProfile?.avatarLocalPath)
-                  : const Value<String?>.absent());
+        finalAvatarLocalPath =
+            newAvatarLocalPath ??
+            (avatarUrl != null && avatarUrl == oldProfile?.avatarUrl
+                ? oldProfile?.avatarLocalPath
+                : null);
+        finalBannerLocalPath =
+            newBannerLocalPath ??
+            (bannerUrl != null && bannerUrl == oldProfile?.bannerUrl
+                ? oldProfile?.bannerLocalPath
+                : null);
 
-        final bannerPathValue = newBannerLocalPath != null
-            ? Value<String?>(newBannerLocalPath)
-            : (bannerUrl == oldProfile?.bannerUrl
-                  ? Value<String?>(oldProfile?.bannerLocalPath)
-                  : const Value<String?>.absent());
-
-        if (newAvatarLocalPath != null) {
-          finalAvatarLocalPath = newAvatarLocalPath;
-        } else if (avatarUrl == oldProfile?.avatarUrl) {
-          finalAvatarLocalPath = oldProfile?.avatarLocalPath;
-        }
-
-        if (newBannerLocalPath != null) {
-          finalBannerLocalPath = newBannerLocalPath;
-        } else if (bannerUrl == oldProfile?.bannerUrl) {
-          finalBannerLocalPath = oldProfile?.bannerLocalPath;
-        }
-
+        // This is a full profile. An absent column would leave a cleared
+        // field or the previous image's path in place on conflict.
         final companion = LoggedAccountsCompanion(
           id: Value(id),
-          name: name == null ? const Value.absent() : Value(name),
-          screenName: screenName == null
-              ? const Value.absent()
-              : Value(screenName),
-          avatarUrl: avatarUrl == null
-              ? const Value.absent()
-              : Value(avatarUrl),
-          bannerUrl: bannerUrl == null
-              ? const Value.absent()
-              : Value(bannerUrl),
-          bio: bio == null ? const Value.absent() : Value(bio),
-          location: location == null ? const Value.absent() : Value(location),
-          link: link == null ? const Value.absent() : Value(link),
-          joinTime: joinTime == null ? const Value.absent() : Value(joinTime),
+          name: Value(name),
+          screenName: Value(screenName),
+          avatarUrl: Value(avatarUrl),
+          bannerUrl: Value(bannerUrl),
+          bio: Value(bio),
+          location: Value(location),
+          link: Value(link),
+          joinTime: Value(joinTime),
           followersCount: Value(followersCount),
           followingCount: Value(followingCount),
           statusesCount: Value(statusesCount),
@@ -381,13 +417,13 @@ class AccountRepository {
           isVerified: Value(isVerified),
           isProtected: Value(isProtected),
           latestRawJson: Value(rawJsonString), // 存入标准化的 JSON
-          avatarLocalPath: avatarPathValue,
-          bannerLocalPath: bannerPathValue,
+          avatarLocalPath: Value(finalAvatarLocalPath),
+          bannerLocalPath: Value(finalBannerLocalPath),
         );
 
         await _database
             .into(_database.loggedAccounts)
-            .insert(companion, mode: InsertMode.replace);
+            .insertOnConflictUpdate(companion);
 
         logger.i(
           "addAccount: Inserted/Replaced profile in LoggedAccounts for ID: $id",
@@ -405,6 +441,19 @@ class AccountRepository {
           logger.i(
             "addAccount: Inserted profile history into AccountProfileHistory for ID: $id",
           );
+        }
+
+        if (saveCredential) {
+          previousCookie = await bounded(_secureStorage.getCookie(id));
+          if (previousCookie != cookie) {
+            // Do not time out the write itself: a late keychain completion
+            // could otherwise overwrite the rollback or the next login.
+            credentialWriteStarted = true;
+            await _writeCookie(id, cookie);
+          }
+          if (profileTimeout != null && elapsed.elapsed >= profileTimeout) {
+            throw TimeoutException('Account sign-in expired');
+          }
         }
       });
 
@@ -431,13 +480,10 @@ class AccountRepository {
         listedCount: listedCount,
         latestRawJson: rawJsonString,
       );
-    } catch (e, s) {
-      logger.e(
-        "addAccount: Error during database transaction for ID $id",
-        error: e,
-        stackTrace: s,
-      );
-      throw Exception('Failed to save account data: $e');
+    } catch (_) {
+      if (credentialWriteStarted) await _restoreCookie(id, previousCookie);
+      logger.e('Account profile transaction failed');
+      throw Exception('Failed to save account data');
     }
   }
 

@@ -642,6 +642,24 @@ abstract class AppLocalizations {
   /// **'Recovered'**
   String get recovered;
 
+  /// No description provided for @account_load_failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load accounts.'**
+  String get account_load_failed;
+
+  /// No description provided for @account_delete_failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete the account.'**
+  String get account_delete_failed;
+
+  /// No description provided for @restore_reload_failed.
+  ///
+  /// In en, this message translates to:
+  /// **'The database was restored. Retry loading accounts on the Accounts tab.'**
+  String get restore_reload_failed;
+
   /// Localized text for the failed_to_load_user_list message.
   ///
   /// In en, this message translates to:

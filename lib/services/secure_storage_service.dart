@@ -17,36 +17,29 @@ class SecureStorageService {
 
   static const _activeAccountIdKey = 'active_account_id';
 
-  /// 保存指定 ID 的 cookie
+  // Callers must distinguish an absent credential from an unavailable
+  // keychain before deciding whether a failed write should be undone.
   Future<void> saveCookie(String id, String cookie) async {
     try {
-      // 使用账号 ID 作为 key 的一部分，确保唯一性
       await _storage.write(key: 'cookie_$id', value: cookie);
-    } catch (e, s) {
-      logger.e("Error saving cookie for ID $id", error: e, stackTrace: s);
-      // 可以考虑向上抛出异常，让调用者知道失败了
-      // throw Exception('Failed to save cookie: $e');
+    } catch (_) {
+      throw StateError('Could not save credential');
     }
   }
 
-  /// 读取指定 ID 的 cookie
   Future<String?> getCookie(String id) async {
     try {
       return await _storage.read(key: 'cookie_$id');
-    } catch (e, s) {
-      logger.e("Error reading cookie for ID $id: $e", error: e, stackTrace: s);
-      return null;
+    } catch (_) {
+      throw StateError('Could not read credential');
     }
   }
 
-  /// 删除指定 ID 的 cookie
   Future<void> deleteCookie(String id) async {
     try {
       await _storage.delete(key: 'cookie_$id');
-    } catch (e, s) {
-      logger.e("Error deleting cookie for ID $id: $e", error: e, stackTrace: s);
-      // 可以考虑向上抛出异常
-      // throw Exception('Failed to delete cookie: $e');
+    } catch (_) {
+      throw StateError('Could not delete credential');
     }
   }
 
@@ -64,9 +57,8 @@ class SecureStorageService {
         }
       });
       return cookies;
-    } catch (e, s) {
-      logger.e("Error reading all cookies", error: e, stackTrace: s);
-      return {}; // 出错时返回空 Map
+    } catch (_) {
+      throw StateError('Could not read credentials');
     }
   }
 
@@ -77,7 +69,9 @@ class SecureStorageService {
     try {
       final allValues = await _storage.readAll();
       for (final key
-          in allValues.keys.where((key) => key.startsWith('cookie_')).toList()) {
+          in allValues.keys
+              .where((key) => key.startsWith('cookie_'))
+              .toList()) {
         await _storage.delete(key: key);
       }
     } catch (e, s) {
@@ -93,9 +87,8 @@ class SecureStorageService {
   Future<String?> readActiveAccountId() async {
     try {
       return await _storage.read(key: _activeAccountIdKey);
-    } catch (e, s) {
-      logger.e("Error reading active account ID", error: e, stackTrace: s);
-      return null;
+    } catch (_) {
+      throw StateError('Could not read active account ID');
     }
   }
 
