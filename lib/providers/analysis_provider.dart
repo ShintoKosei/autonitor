@@ -17,6 +17,7 @@ import '../main.dart';
 import 'auth_provider.dart';
 import 'log_provider.dart';
 import '../providers/settings_provider.dart';
+import 'report_providers.dart';
 import '../services/image_history_service.dart';
 import '../services/ios_sync_session.dart';
 import '../repositories/account_repository.dart';
@@ -86,6 +87,12 @@ class AnalysisService extends StateNotifier<AnalysisState>
 
   /// 用户主动暂停。
   Completer<void>? _pauseLock;
+
+  /// 用于立即中止等待中的限流倒计时。
+  Completer<void>? _stopSignal;
+
+  /// 每次启动或立即终止时自增，确保已终止任务的残留回调不会覆盖新状态。
+  int _activeRunToken = 0;
 
   /// iOS 即将挂起应用时关闭，回到前台时打开。与 [_pauseLock] 相互独立：
   /// 回到前台不能解除用户自己按下的暂停。
@@ -186,13 +193,26 @@ class AnalysisService extends StateNotifier<AnalysisState>
   }
 
   void stopAnalysis() {
-    state = state.copyWith(status: AnalysisStatus.stopping);
-    if (state.isProcessing) {
-      if (_pauseLock != null && !_pauseLock!.isCompleted) {
-        _pauseLock!.complete();
-      }
-      _openSuspendGate();
+    if (!state.isProcessing) return;
+    _activeRunToken++;
+    if (_stopSignal != null && !_stopSignal!.isCompleted) {
+      _stopSignal!.complete();
     }
+    if (_pauseLock != null && !_pauseLock!.isCompleted) {
+      _pauseLock!.complete();
+    }
+    _pauseLock = null;
+    _openSuspendGate();
+    final log = [...state.log, 'Analysis stopped by user.'];
+    state = AnalysisState(
+      status: AnalysisStatus.stopped,
+      log: log.length > 500 ? log.sublist(1) : log,
+      progress: const SyncProgress(stage: SyncStage.stopped),
+    );
+    if (Platform.isAndroid) {
+      unawaited(FlutterForegroundTask.stopService());
+    }
+    unawaited(_endIosSession());
   }
 
   Future<void> _workerCheckPoint() async {
@@ -386,11 +406,16 @@ class AnalysisService extends StateNotifier<AnalysisState>
       final total = resetAt.difference(startedAt).inMilliseconds;
       _progressMeter.updateWait(1 - remaining.inMilliseconds / total);
       _reportProgress(_rateLimitedText?.call(resetTime) ?? '');
-      await Future<void>.delayed(
-        remaining > const Duration(seconds: 1)
-            ? const Duration(seconds: 1)
-            : remaining,
-      );
+      final delay = remaining > const Duration(seconds: 1)
+          ? const Duration(seconds: 1)
+          : remaining;
+      final stopFuture = _stopSignal?.future;
+      if (stopFuture != null) {
+        await Future.any<void>([Future<void>.delayed(delay), stopFuture]);
+      } else {
+        await Future<void>.delayed(delay);
+      }
+      await _workerCheckPoint();
       // Trigger a UI refresh for the visible countdown without changing the
       // active operation or resuming the blocked request early.
       state = AnalysisState(
@@ -418,9 +443,12 @@ class AnalysisService extends StateNotifier<AnalysisState>
     Account accountToProcess,
     SyncFetchMode syncFetchMode,
   ) async {
+    if (state.isProcessing) return;
     final context = navigatorKey.currentContext;
     if (context == null) return;
     final l10n = AppLocalizations.of(context)!;
+    final int runToken = ++_activeRunToken;
+    _stopSignal = Completer<void>();
 
     if (Platform.isAndroid) {
       if (await FlutterForegroundTask.checkNotificationPermission() !=
@@ -454,6 +482,7 @@ class AnalysisService extends StateNotifier<AnalysisState>
     await _beginIosSession(l10n, accountToProcess.screenName ?? 'Unknown');
 
     void logCallback(String message) {
+      if (runToken != _activeRunToken) return;
       // Keep diagnostics available without allowing a long-running sync to
       // repeatedly copy an unbounded list and stall the visual progress UI.
       final log = [...state.log, message];
@@ -464,6 +493,7 @@ class AnalysisService extends StateNotifier<AnalysisState>
     }
 
     void progressCallback(SyncProgress progress) {
+      if (runToken != _activeRunToken) return;
       state = state.copyWith(progress: progress);
       _progressMeter.update(progress);
       _reportProgress(_syncingText);
@@ -493,7 +523,9 @@ class AnalysisService extends StateNotifier<AnalysisState>
       );
 
       await dataProcessor.runFullProcess();
+      if (runToken != _activeRunToken) return;
       await _ref.read(accountsProvider.notifier).loadAccounts();
+      _ref.invalidate(cacheProvider);
 
       logCallback('Process finished successfully.');
 
@@ -510,6 +542,7 @@ class AnalysisService extends StateNotifier<AnalysisState>
         ),
       );
     } catch (e, s) {
+      if (runToken != _activeRunToken) return;
       if (e.toString().contains("User stopped analysis")) {
         logCallback('Analysis stopped by user.');
         state = state.copyWith(
@@ -541,17 +574,19 @@ class AnalysisService extends StateNotifier<AnalysisState>
         _pauseLock!.complete();
       }
 
-      if (state.status == AnalysisStatus.stopping) {
-        state = state.copyWith(
-          status: AnalysisStatus.stopped,
-          progress: const SyncProgress(stage: SyncStage.stopped),
-        );
-      }
+      if (runToken == _activeRunToken) {
+        if (state.status == AnalysisStatus.stopping) {
+          state = state.copyWith(
+            status: AnalysisStatus.stopped,
+            progress: const SyncProgress(stage: SyncStage.stopped),
+          );
+        }
 
-      if (Platform.isAndroid) {
-        await FlutterForegroundTask.stopService();
+        if (Platform.isAndroid) {
+          await FlutterForegroundTask.stopService();
+        }
+        await _endIosSession();
       }
-      await _endIosSession();
     }
   }
 }

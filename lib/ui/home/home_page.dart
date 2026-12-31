@@ -14,6 +14,7 @@ import 'package:autonitor/providers/media_provider.dart';
 import 'package:autonitor/ui/subpages/user/profile/user_detail_page.dart';
 import 'package:autonitor/ui/components/user_avatar.dart';
 import 'package:autonitor/models/app_settings.dart';
+import 'package:autonitor/providers/analysis_provider.dart';
 import 'package:autonitor/providers/settings_provider.dart';
 import '../../l10n/app_localizations.dart';
 import 'analysis_page.dart';
@@ -328,6 +329,13 @@ class _HomePageState extends ConsumerState<HomePage> {
   Future<void> _chooseSyncMode() async {
     final settings = ref.read(settingsProvider).valueOrNull;
     if (settings == null) return;
+    if (ref.read(analysisServiceProvider).isProcessing) {
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const AnalysisPage()),
+      );
+      return;
+    }
     final l10n = AppLocalizations.of(context)!;
     final ownerId = ref.read(activeAccountProvider)?.id;
     if (ownerId != null &&

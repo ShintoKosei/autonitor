@@ -13,9 +13,9 @@ import '../../l10n/app_localizations.dart';
 enum _StageState { pending, active, complete }
 
 class AnalysisPage extends ConsumerStatefulWidget {
-  const AnalysisPage({super.key, required this.syncFetchMode});
+  const AnalysisPage({super.key, this.syncFetchMode});
 
-  final SyncFetchMode syncFetchMode;
+  final SyncFetchMode? syncFetchMode;
 
   @override
   ConsumerState<AnalysisPage> createState() => _AnalysisPageState();
@@ -40,14 +40,15 @@ class _AnalysisPageState extends ConsumerState<AnalysisPage> {
 
   void _startAnalysis() {
     final state = ref.read(analysisServiceProvider);
-    if (state.status == AnalysisStatus.paused) {
+    final mode = widget.syncFetchMode;
+    if (state.isProcessing || mode == null) {
       return;
     }
     final account = ref.read(activeAccountProvider);
     if (account != null) {
       ref
           .read(analysisServiceProvider.notifier)
-          .runAnalysis(account, widget.syncFetchMode)
+          .runAnalysis(account, mode)
           .then((_) {
             if (mounted) {
               ref.invalidate(cacheProvider);
@@ -69,13 +70,12 @@ class _AnalysisPageState extends ConsumerState<AnalysisPage> {
     final colorScheme = theme.colorScheme;
 
     return PopScope(
-      canPop: !isProcessing || status == AnalysisStatus.paused,
+      canPop: true,
       child: Scaffold(
         appBar: AppBar(
           title: Text(l10n.run),
           centerTitle: true,
-          automaticallyImplyLeading:
-              !isProcessing || status == AnalysisStatus.paused,
+          automaticallyImplyLeading: true,
         ),
         body: Column(
           children: [
@@ -683,37 +683,6 @@ class _AnalysisPageState extends ConsumerState<AnalysisPage> {
   }
 
   Future<void> _showStopConfirmDialog(BuildContext context) async {
-    final l10n = AppLocalizations.of(context)!;
-    final colorScheme = Theme.of(context).colorScheme;
-
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(l10n.comfirm_stop_sync_title),
-          content: Text(l10n.comfirm_stop_sync_text),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(l10n.cancel),
-            ),
-
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: colorScheme.error,
-                foregroundColor: colorScheme.onError,
-              ),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(l10n.stop),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed == true) {
-      ref.read(analysisServiceProvider.notifier).stopAnalysis();
-    }
+    ref.read(analysisServiceProvider.notifier).stopAnalysis();
   }
 }
