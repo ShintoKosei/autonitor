@@ -61,6 +61,8 @@ class _UserDetailPageState extends ConsumerState<UserDetailPage>
   int _visibleCount = 2;
   final List<AnimationController?> _fadeControllers = [];
   bool _isCheckingHistory = false;
+  bool _bioExpanded = false;
+  bool _workExpExpanded = false;
 
   void _setState(VoidCallback fn) {
     if (mounted) setState(fn);
@@ -86,99 +88,124 @@ class _UserDetailPageState extends ConsumerState<UserDetailPage>
 
   @override
   Widget build(BuildContext context) {
+    final topPadding = MediaQuery.paddingOf(context).top;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.user.name ?? 'Unknown'),
-        actions: [
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert),
-            offset: const Offset(0, 40),
-            onSelected: (value) {
-              if (value == 'compare') {
-                _showLatestDiff(context);
-              }
-              if (value == 'json') {
-                final l10n = AppLocalizations.of(context)!;
-                _showJsonDialog(context, l10n);
-              }
-            },
-            itemBuilder: (context) {
-              final l10n = AppLocalizations.of(context)!;
-              return [
-                if (!widget.isFromHistory)
-                  PopupMenuItem(
-                    value: 'compare',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.history_edu_outlined,
-                          size: 20,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(l10n.compare),
-                      ],
-                    ),
-                  ),
-                PopupMenuItem(
-                  value: 'json',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.code_outlined,
-                        size: 20,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                      const SizedBox(width: 8),
-                      const Text('JSON'),
-                    ],
-                  ),
+      body: Stack(
+        children: [
+          ListView(
+            padding: EdgeInsets.zero,
+            children: List.generate(_visibleCount.clamp(0, _builders.length), (
+              index,
+            ) {
+              Widget child = _builders[index](context);
+
+              // 大屏适配适配：内容居中，最大宽度限制为 800
+              Widget content = Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 800),
+                  child: SizedBox(width: double.infinity, child: child),
                 ),
-              ];
-            },
+              );
+
+              if (index < 2) {
+                return content;
+              }
+
+              final controller = _fadeControllers.length > index
+                  ? _fadeControllers[index]
+                  : null;
+
+              if (controller != null) {
+                return FadeTransition(
+                  opacity: controller.drive(CurveTween(curve: Curves.easeOut)),
+                  child: SlideTransition(
+                    position: controller.drive(
+                      Tween<Offset>(
+                        begin: const Offset(0, 0.03),
+                        end: Offset.zero,
+                      ).chain(CurveTween(curve: Curves.easeOut)),
+                    ),
+                    child: content,
+                  ),
+                );
+              } else {
+                return content;
+              }
+            }),
+          ),
+          Positioned(
+            top: topPadding + 8,
+            left: 12,
+            child: Material(
+              color: Colors.black.withValues(alpha: 0.45),
+              shape: const CircleBorder(),
+              child: IconButton(
+                icon: const Icon(Icons.arrow_back, color: Colors.white),
+                onPressed: () => Navigator.maybePop(context),
+                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                padding: EdgeInsets.zero,
+                iconSize: 20,
+              ),
+            ),
+          ),
+          Positioned(
+            top: topPadding + 8,
+            right: 12,
+            child: Material(
+              color: Colors.black.withValues(alpha: 0.45),
+              shape: const CircleBorder(),
+              child: PopupMenuButton<String>(
+                icon: const Icon(Icons.more_horiz, color: Colors.white, size: 20),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                offset: const Offset(0, 40),
+                onSelected: (value) {
+                  if (value == 'compare') {
+                    _showLatestDiff(context);
+                  }
+                  if (value == 'json') {
+                    final l10n = AppLocalizations.of(context)!;
+                    _showJsonDialog(context, l10n);
+                  }
+                },
+                itemBuilder: (context) {
+                  final l10n = AppLocalizations.of(context)!;
+                  return [
+                    if (!widget.isFromHistory)
+                      PopupMenuItem(
+                        value: 'compare',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.history_edu_outlined,
+                              size: 20,
+                              color: Theme.of(context).colorScheme.onSurface,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(l10n.compare),
+                          ],
+                        ),
+                      ),
+                    PopupMenuItem(
+                      value: 'json',
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.code_outlined,
+                            size: 20,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                          const SizedBox(width: 8),
+                          const Text('JSON'),
+                        ],
+                      ),
+                    ),
+                  ];
+                },
+              ),
+            ),
           ),
         ],
-      ),
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: List.generate(_visibleCount.clamp(0, _builders.length), (
-          index,
-        ) {
-          Widget child = _builders[index](context);
-
-          // 大屏适配适配：内容居中，最大宽度限制为 800
-          Widget content = Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 800),
-              child: SizedBox(width: double.infinity, child: child),
-            ),
-          );
-
-          if (index < 2) {
-            return content;
-          }
-
-          final controller = _fadeControllers.length > index
-              ? _fadeControllers[index]
-              : null;
-
-          if (controller != null) {
-            return FadeTransition(
-              opacity: controller.drive(CurveTween(curve: Curves.easeOut)),
-              child: SlideTransition(
-                position: controller.drive(
-                  Tween<Offset>(
-                    begin: const Offset(0, 0.03),
-                    end: Offset.zero,
-                  ).chain(CurveTween(curve: Curves.easeOut)),
-                ),
-                child: content,
-              ),
-            );
-          } else {
-            return content;
-          }
-        }),
       ),
     );
   }

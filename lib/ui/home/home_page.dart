@@ -1,6 +1,7 @@
+import 'dart:convert';
 import 'package:autonitor/providers/commits_provider.dart';
+import 'package:autonitor/services/database.dart';
 import 'package:autonitor/ui/home/commits_page.dart';
-import 'package:autonitor/ui/home/history_compare_page.dart';
 import 'package:autonitor/ui/subpages/user/user_list_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,15 +42,46 @@ class _HomePageState extends ConsumerState<HomePage> {
         actions: activeAccount == null
             ? null
             : [
-                IconButton(
-                  icon: const Icon(Icons.compare_arrows_rounded),
-                  tooltip: l10n.compare_with_latest,
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            HistoryComparePage(ownerId: activeAccount.id),
+                Builder(
+                  builder: (ctx) {
+                    final compareMode = ref.watch(homeCompareModeProvider);
+                    final cs = Theme.of(ctx).colorScheme;
+                    return PopupMenuButton<String>(
+                      icon: Icon(
+                        Icons.compare_arrows_rounded,
+                        color: compareMode.isCompareMode ? cs.primary : null,
                       ),
+                      tooltip: l10n.compare_with_latest,
+                      onSelected: (value) async {
+                        final notifier = ref.read(
+                          homeCompareModeProvider.notifier,
+                        );
+                        if (value == 'full') {
+                          notifier.state = const HomeCompareMode.full();
+                        } else if (value == 'last') {
+                          notifier.state = const HomeCompareMode.lastSnapshot();
+                        } else if (value == 'pick') {
+                          await _pickSnapshotToCompare(ctx, activeAccount.id);
+                        }
+                      },
+                      itemBuilder: (ctx) => [
+                        CheckedPopupMenuItem(
+                          value: 'full',
+                          checked: !compareMode.isCompareMode,
+                          child: Text(l10n.compare_mode_full),
+                        ),
+                        CheckedPopupMenuItem(
+                          value: 'last',
+                          checked:
+                              compareMode.isCompareMode &&
+                              compareMode.targetRunId == null,
+                          child: Text(l10n.compare_mode_last),
+                        ),
+                        PopupMenuItem(
+                          value: 'pick',
+                          child: Text(l10n.compare_mode_pick),
+                        ),
+                      ],
                     );
                   },
                 ),
@@ -77,6 +109,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           ? Column(
               children: [
                 _buildViewingBanner(context, activeAccount.id),
+                _buildCompareBanner(context, activeAccount.id),
                 Expanded(child: _buildAccountView(context)),
               ],
             )
@@ -89,6 +122,105 @@ class _HomePageState extends ConsumerState<HomePage> {
               icon: const Icon(Icons.sync_outlined),
             ),
     );
+  }
+
+  Widget _buildCompareBanner(BuildContext context, String ownerId) {
+    final mode = ref.watch(homeCompareModeProvider);
+    if (!mode.isCompareMode) return const SizedBox.shrink();
+    final compare = ref.watch(homeCompareResultProvider).valueOrNull;
+    final l10n = AppLocalizations.of(context)!;
+    final cs = Theme.of(context).colorScheme;
+    final text = compare != null
+        ? l10n.compare_mode_banner(compare.fromRunId, compare.toRunId)
+        : l10n.compare_mode_last;
+    return Material(
+      color: cs.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Row(
+          children: [
+            Icon(Icons.compare_arrows_rounded, color: cs.onSecondaryContainer),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(
+                  color: cs.onSecondaryContainer,
+                  fontSize: 13,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            TextButton(
+              onPressed: () => _pickSnapshotToCompare(context, ownerId),
+              child: Text(l10n.compare_mode_pick),
+            ),
+            TextButton(
+              onPressed: () => ref.read(homeCompareModeProvider.notifier).state =
+                  const HomeCompareMode.full(),
+              child: Text(l10n.switch_back_full),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickSnapshotToCompare(
+    BuildContext context,
+    String ownerId,
+  ) async {
+    final l10n = AppLocalizations.of(context)!;
+    final logs = await ref.read(syncLogsProvider(ownerId).future);
+    final candidates = logs.length > 1 ? logs.skip(1).toList() : const [];
+    if (!context.mounted) return;
+    if (candidates.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.no_other_snapshots)));
+      return;
+    }
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(
+                l10n.pick_snapshot_title,
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: candidates.length,
+                itemBuilder: (ctx, i) {
+                  final log = candidates[i];
+                  final timeStr = DateFormat(
+                    'yyyy-MM-dd HH:mm',
+                  ).format(log.timestamp.toLocal());
+                  return ListTile(
+                    leading: const Icon(Icons.history_rounded),
+                    title: Text(log.runId),
+                    subtitle: Text(timeStr),
+                    onTap: () => Navigator.pop(ctx, log.runId),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      ref.read(homeCompareModeProvider.notifier).state =
+          HomeCompareMode.snapshot(picked);
+    }
   }
 
   /// 正在查看历史快照时的提示条（此时不允许同步）。

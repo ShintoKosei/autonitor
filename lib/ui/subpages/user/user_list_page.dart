@@ -358,11 +358,15 @@ class UserListTile extends StatelessWidget {
 class UserListPage extends ConsumerStatefulWidget {
   final String ownerId;
   final String categoryKey;
+  final List<TwitterUser>? overrideUsers;
+  final String? subtitle;
 
   const UserListPage({
     super.key,
     required this.ownerId,
     required this.categoryKey,
+    this.overrideUsers,
+    this.subtitle,
   });
 
   @override
@@ -373,6 +377,7 @@ class _UserListPageState extends ConsumerState<UserListPage> {
   // [恢复] 路由动画检测，确保转场动画完成后再加载数据
   bool _routeAnimationCompleted = false;
   late final ScrollController _scrollController;
+  int _overridePage = 1;
 
   @override
   void initState() {
@@ -486,13 +491,45 @@ class _UserListPageState extends ConsumerState<UserListPage> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text(getLocalizedTitle(l10n))),
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(getLocalizedTitle(l10n)),
+            if (widget.subtitle != null && widget.subtitle!.isNotEmpty)
+              Text(
+                widget.subtitle!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+          ],
+        ),
+      ),
       body: !_routeAnimationCompleted
           ? const Center(child: CircularProgressIndicator())
           : Builder(
               builder: (context) {
                 // 2. 只有动画完成后，才开始 watch 数据
-                final pagedListAsync = ref.watch(userListProvider(param));
+                final AsyncValue<UserPagedListState> pagedListAsync;
+                if (widget.overrideUsers != null) {
+                  const pageSize = 20;
+                  final allUsers = widget.overrideUsers!;
+                  final start = (_overridePage - 1) * pageSize;
+                  final pageUsers = start >= allUsers.length
+                      ? <TwitterUser>[]
+                      : allUsers.skip(start).take(pageSize).toList();
+                  pagedListAsync = AsyncData(
+                    UserPagedListState(
+                      users: pageUsers,
+                      totalCount: allUsers.length,
+                      currentPage: _overridePage,
+                      pageSize: pageSize,
+                    ),
+                  );
+                } else {
+                  pagedListAsync = ref.watch(userListProvider(param));
+                }
                 final mediaDirAsync = ref.watch(appSupportDirProvider);
 
                 return mediaDirAsync.when(
@@ -524,9 +561,13 @@ class _UserListPageState extends ConsumerState<UserListPage> {
                           if (page < 1 || page > pagedState.totalPages) {
                             return;
                           }
-                          ref
-                              .read(userListProvider(param).notifier)
-                              .setPage(page);
+                          if (widget.overrideUsers != null) {
+                            setState(() => _overridePage = page);
+                          } else {
+                            ref
+                                .read(userListProvider(param).notifier)
+                                .setPage(page);
+                          }
                           _scrollController.jumpTo(0);
                         }
 

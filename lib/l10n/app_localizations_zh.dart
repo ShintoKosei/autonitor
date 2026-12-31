@@ -1025,6 +1025,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String chart_data_points(int count) {
     return '$count 个观测点';
   }
+
+  @override
+  String get show_more => '显示更多';
+
+  @override
+  String get show_less => '收起';
+
+  @override
+  String work_experience_summary(String company, String title) {
+    return '在 $company 担任 $title';
+  }
+
+  @override
+  String get compare_mode_full => '全量（全部快照累计）';
+
+  @override
+  String get compare_mode_last => '与上次快照对比（默认）';
+
+  @override
+  String get compare_mode_pick => '选择快照';
+
+  @override
+  String compare_mode_banner(String fromRunId, String toRunId) {
+    return '对比：$fromRunId → $toRunId';
+  }
+
+  @override
+  String get switch_back_full => '切回全量';
+
+  @override
+  String get pick_snapshot_title => '选择要对比的历史快照';
+
+  @override
+  String get no_other_snapshots => '暂无其他历史快照可供对比';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -2048,4 +2082,38 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String chart_data_points(int count) {
     return '$count 個觀測點';
   }
+
+  @override
+  String get show_more => '顯示更多';
+
+  @override
+  String get show_less => '收起';
+
+  @override
+  String work_experience_summary(String company, String title) {
+    return '在 $company 擔任 $title';
+  }
+
+  @override
+  String get compare_mode_full => '全量（全部快照累計）';
+
+  @override
+  String get compare_mode_last => '與上次快照對比（預設）';
+
+  @override
+  String get compare_mode_pick => '選擇快照';
+
+  @override
+  String compare_mode_banner(String fromRunId, String toRunId) {
+    return '對比：$fromRunId → $toRunId';
+  }
+
+  @override
+  String get switch_back_full => '切回全量';
+
+  @override
+  String get pick_snapshot_title => '選擇要對比的歷史快照';
+
+  @override
+  String get no_other_snapshots => '暫無其他歷史快照可供對比';
 }

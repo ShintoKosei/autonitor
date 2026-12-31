@@ -1048,4 +1048,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String chart_data_points(int count) {
     return '$count observations';
   }
+
+  @override
+  String get show_more => 'Show more';
+
+  @override
+  String get show_less => 'Show less';
+
+  @override
+  String work_experience_summary(String company, String title) {
+    return '$title at $company';
+  }
+
+  @override
+  String get compare_mode_full => 'Full (all snapshots cumulative)';
+
+  @override
+  String get compare_mode_last => 'Compare with last snapshot (default)';
+
+  @override
+  String get compare_mode_pick => 'Pick snapshot';
+
+  @override
+  String compare_mode_banner(String fromRunId, String toRunId) {
+    return 'Compare: $fromRunId → $toRunId';
+  }
+
+  @override
+  String get switch_back_full => 'Back to full';
+
+  @override
+  String get pick_snapshot_title => 'Pick a snapshot to compare';
+
+  @override
+  String get no_other_snapshots => 'No other snapshots available to compare';
 }

@@ -767,8 +767,11 @@ WHERE f.status IS NOT NULL
         .go();
   }
 
-  /// 对比「当前查看的历史快照 vs 最新」；若当前已在最新数据上，则对比「上一次同步 vs 最新」。
-  Future<HistoryCompareResult?> compareHistoryWithLatest(String ownerId) async {
+  /// 对比「当前查看的历史快照 vs 最新」；若当前已在最新数据上，则对比「指定或上一次同步 vs 最新」。
+  Future<HistoryCompareResult?> compareHistoryWithLatest(
+    String ownerId, {
+    String? fromRunId,
+  }) async {
     await _ensureViewTables();
     final logs =
         await (select(syncLogs)
@@ -783,6 +786,43 @@ WHERE f.status IS NOT NULL
     final gainedFollowing = <FollowUser>[];
     final lostFollowing = <FollowUser>[];
     final profileChanged = <FollowUser>[];
+    final categories = <String, List<FollowUser>>{
+      'profile_update': [],
+      'new_followers_following': [],
+      'be_followed_back': [],
+      'followed_back': [],
+      'normal_unfollowed': [],
+      'self_unfollowed': [],
+      'mutual_unfollowed': [],
+      'oneway_unfollowed': [],
+      'temporarily_restricted': [],
+      'suspended': [],
+      'deactivated': [],
+      'recovered': [],
+      'other_reasons': [],
+    };
+
+    final reportRows = await (select(
+      changeReports,
+    )..where((t) => t.ownerId.equals(ownerId))).get();
+    final statusByUser = <String, String>{};
+    for (final r in reportRows) {
+      if (const {
+        'suspended',
+        'deactivated',
+        'temporarily_restricted',
+        'recovered',
+        'other_reasons',
+        'unknown_error',
+        'unknown_gql_response',
+      }.contains(r.changeType)) {
+        statusByUser[r.userId] =
+            (r.changeType == 'unknown_error' ||
+                    r.changeType == 'unknown_gql_response')
+                ? 'other_reasons'
+                : r.changeType;
+      }
+    }
 
     void classifyPair(FollowUser? oldU, FollowUser? newU) {
       final wasF = oldU?.isFollower ?? false;
@@ -795,18 +835,51 @@ WHERE f.status IS NOT NULL
       if (wasF && !nowF) lostFollowers.add(display);
       if (!wasG && nowG) gainedFollowing.add(display);
       if (wasG && !nowG) lostFollowing.add(display);
-      if (oldU != null &&
+
+      final isProfileChanged =
+          oldU != null &&
           newU != null &&
           (oldU.name != newU.name ||
               oldU.screenName != newU.screenName ||
               oldU.bio != newU.bio ||
               oldU.avatarUrl != newU.avatarUrl ||
-              oldU.bannerUrl != newU.bannerUrl)) {
+              oldU.bannerUrl != newU.bannerUrl);
+      if (isProfileChanged) {
         profileChanged.add(newU);
+        categories['profile_update']!.add(newU);
+      }
+
+      if (!wasF && nowF && !wasG && nowG) {
+        categories['new_followers_following']!.add(display);
+      } else if (!wasF && nowF && wasG && nowG) {
+        categories['be_followed_back']!.add(display);
+      } else if (wasF && nowF && !wasG && nowG) {
+        categories['followed_back']!.add(display);
+      } else if (!wasF && nowF && !nowG) {
+        categories['new_followers_following']!.add(display);
+      }
+
+      final knownStatus = statusByUser[display.userId];
+      if (knownStatus != null) {
+        categories[knownStatus]!.add(display);
+        if (knownStatus != 'recovered' &&
+            ((wasF && !nowF) || (wasG && !nowG))) {
+          return;
+        }
+      }
+
+      if (wasF && !nowF && wasG && !nowG) {
+        categories['mutual_unfollowed']!.add(display);
+      } else if (wasF && !nowF && !wasG && !nowG) {
+        categories['oneway_unfollowed']!.add(display);
+      } else if (wasF && !nowF && nowG) {
+        categories['normal_unfollowed']!.add(display);
+      } else if (wasG && !nowG) {
+        categories['self_unfollowed']!.add(display);
       }
     }
 
-    if (viewing != null) {
+    if (viewing != null && fromRunId == null) {
       final oldRows = await (select(
         followUsers,
       )..where((t) => t.ownerId.equals(ownerId))).get();
@@ -849,10 +922,11 @@ WHERE f.status IS NOT NULL
         gainedFollowing: gainedFollowing,
         lostFollowing: lostFollowing,
         profileChanged: profileChanged,
+        categories: categories,
       );
     }
 
-    // 当前在最新数据：对比最近两次同步
+    // 当前在最新数据：对比指定或最近两次同步
     if (logs.length < 2) {
       return HistoryCompareResult(
         fromRunId: logs.first.runId,
@@ -863,10 +937,29 @@ WHERE f.status IS NOT NULL
         gainedFollowing: gainedFollowing,
         lostFollowing: lostFollowing,
         profileChanged: profileChanged,
+        categories: categories,
       );
     }
     final latestRun = logs[0];
-    final prevRun = logs[1];
+    final prevRun = fromRunId == null
+        ? logs[1]
+        : logs.firstWhere(
+            (l) => l.runId == fromRunId,
+            orElse: () => logs[1],
+          );
+    if (prevRun.runId == latestRun.runId) {
+      return HistoryCompareResult(
+        fromRunId: prevRun.runId,
+        toRunId: latestRun.runId,
+        isViewingSnapshot: false,
+        gainedFollowers: gainedFollowers,
+        lostFollowers: lostFollowers,
+        gainedFollowing: gainedFollowing,
+        lostFollowing: lostFollowing,
+        profileChanged: profileChanged,
+        categories: categories,
+      );
+    }
     final latestUsers =
         await (select(followUsers)..where(
               (t) =>
@@ -940,6 +1033,7 @@ WHERE f.status IS NOT NULL
       gainedFollowing: gainedFollowing,
       lostFollowing: lostFollowing,
       profileChanged: profileChanged,
+      categories: categories,
     );
   }
 }
@@ -953,6 +1047,7 @@ class HistoryCompareResult {
   final List<FollowUser> gainedFollowing;
   final List<FollowUser> lostFollowing;
   final List<FollowUser> profileChanged;
+  final Map<String, List<FollowUser>> categories;
 
   const HistoryCompareResult({
     required this.fromRunId,
@@ -963,6 +1058,7 @@ class HistoryCompareResult {
     required this.gainedFollowing,
     required this.lostFollowing,
     required this.profileChanged,
+    this.categories = const {},
   });
 
   bool get isEmpty =>

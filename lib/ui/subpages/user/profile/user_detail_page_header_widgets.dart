@@ -35,10 +35,12 @@ extension _UserDetailPageHeaderWidgets on _UserDetailPageState {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final double bannerHeight = constraints.maxWidth / 3.0;
-        const double avatarRadius = 45.0;
-        const double avatarDiameter = avatarRadius * 2;
-        final double avatarTop = bannerHeight - 50.0;
+        final double bannerHeight =
+            MediaQuery.paddingOf(context).top +
+            (constraints.maxWidth / 3.0).clamp(110.0, 220.0);
+        const double avatarRadius = 42.0;
+        const double avatarDiameter = 78.0;
+        final double avatarTop = bannerHeight - 42.0;
 
         return Stack(
           clipBehavior: Clip.none,
@@ -98,7 +100,7 @@ extension _UserDetailPageHeaderWidgets on _UserDetailPageState {
                     radius: avatarRadius,
                     backgroundColor: Theme.of(context).colorScheme.surface,
                     child: CircleAvatar(
-                      radius: 42,
+                      radius: 39,
                       backgroundColor: Theme.of(
                         context,
                       ).colorScheme.surfaceContainerHighest,
@@ -169,21 +171,20 @@ extension _UserDetailPageHeaderWidgets on _UserDetailPageState {
           ),
         const SizedBox(width: 8),
         SizedBox(
+          width: buttonHeight,
           height: buttonHeight,
-          child: OutlinedButton.icon(
+          child: OutlinedButton(
             onPressed: () =>
                 _openExternalProfile(context, l10n, restId: widget.user.restId),
             style: OutlinedButton.styleFrom(
               foregroundColor: onSurface,
               side: BorderSide(color: outline.withAlpha(120)),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              shape: const StadiumBorder(),
-              minimumSize: Size(0, buttonHeight),
+              padding: EdgeInsets.zero,
+              shape: const CircleBorder(),
+              minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              textStyle: const TextStyle(fontWeight: FontWeight.w700),
             ),
-            icon: const Icon(Icons.open_in_new, size: 18),
-            label: Text(l10n.visit),
+            child: const Icon(Icons.open_in_new, size: 18),
           ),
         ),
       ],

@@ -9,6 +9,7 @@ class TwitterUser {
   final String? bio;
   final List<Map<String, String>> bioLinks;
   final String? professionalCategory;
+  final List<Map<String, String>> workExperiences;
   final String? location;
   final String? pinnedTweetIdStr;
   final String? parodyCommentaryFanLabel;
@@ -44,6 +45,7 @@ class TwitterUser {
     this.bio,
     this.bioLinks = const [],
     this.professionalCategory,
+    this.workExperiences = const [],
     this.location,
     this.pinnedTweetIdStr,
     this.parodyCommentaryFanLabel,
@@ -108,6 +110,12 @@ class TwitterUser {
       bioLinks:
           (json['bio_links'] as List?)
               ?.map((e) => Map<String, String>.from(e))
+              .toList() ??
+          const [],
+      workExperiences:
+          (json['work_experiences'] as List?)
+              ?.whereType<Map>()
+              .map((e) => Map<String, String>.from(e))
               .toList() ??
           const [],
     );
@@ -300,6 +308,7 @@ class TwitterUser {
       bio: description,
       bioLinks: extractedLinks, // 传入提取的链接
       professionalCategory: professionalCategory,
+      workExperiences: _extractWorkExperiences(result, legacy),
       location: result['location']?['location'] as String?,
       pinnedTweetIdStr:
           (legacy['pinned_tweet_ids_str'] as List?)?.isNotEmpty == true
@@ -335,7 +344,12 @@ class TwitterUser {
         fallback: tweetCounts,
         fallbackKey: 'tweets',
       ),
-      listedCount: getInt('listed_count'),
+      listedCount: _extractListedCount(
+        legacy,
+        result,
+        actionCounts,
+        relationshipCounts,
+      ),
       favouritesCount: getInt(
         'favourites_count',
         fallback: actionCounts,
@@ -419,6 +433,102 @@ class TwitterUser {
     );
   }
 
+  static int _extractListedCount(
+    Map<String, dynamic> legacy,
+    Map<String, dynamic> result,
+    Map<String, dynamic> actionCounts,
+    Map<String, dynamic> relationshipCounts,
+  ) {
+    int parse(dynamic value) => int.tryParse(value?.toString() ?? '') ?? 0;
+    for (final candidate in [
+      legacy['listed_count'],
+      result['listed_count'],
+      actionCounts['listed_count'],
+      actionCounts['lists_count'],
+      relationshipCounts['listed_count'],
+      relationshipCounts['lists'],
+    ]) {
+      final parsed = parse(candidate);
+      if (parsed > 0) return parsed;
+    }
+    return 0;
+  }
+
+  static List<Map<String, String>> _extractWorkExperiences(
+    Map<String, dynamic> result,
+    Map<String, dynamic> legacy,
+  ) {
+    final professional = _asStringKeyedMap(result['professional']);
+    final candidates = [
+      result['work_experiences'],
+      result['work_experience'],
+      result['profile_work_experience'],
+      professional['work_experiences'],
+      professional['work_experience'],
+      legacy['work_experiences'],
+    ];
+
+    List<dynamic> rawItems = const [];
+    for (final candidate in candidates) {
+      if (candidate is List && candidate.isNotEmpty) {
+        rawItems = candidate;
+        break;
+      }
+      if (candidate is Map) {
+        final nested =
+            candidate['items'] ?? candidate['work_experience_items'];
+        if (nested is List && nested.isNotEmpty) {
+          rawItems = nested;
+          break;
+        }
+        if (candidate.containsKey('title') ||
+            candidate.containsKey('role') ||
+            candidate.containsKey('company') ||
+            candidate.containsKey('organization')) {
+          rawItems = [candidate];
+          break;
+        }
+      }
+    }
+
+    String pick(Map<String, dynamic> m, List<String> keys) {
+      for (final k in keys) {
+        final v = m[k]?.toString().trim();
+        if (v != null && v.isNotEmpty) return v;
+      }
+      return '';
+    }
+
+    final parsed = <Map<String, String>>[];
+    for (final item in rawItems) {
+      if (item is! Map) continue;
+      final m = Map<String, dynamic>.from(item);
+      final title = pick(m, const ['title', 'role', 'job_title']);
+      final company = pick(m, const [
+        'company',
+        'organization',
+        'company_name',
+        'employer',
+      ]);
+      if (title.isEmpty && company.isEmpty) continue;
+      parsed.add({
+        'title': title,
+        'company': company,
+        'employment_type': pick(m, const ['employment_type', 'type']),
+        'start_date': pick(m, const ['start_date']),
+        'end_date': pick(m, const ['end_date']),
+        'duration': pick(m, const ['duration']),
+        'icon_url': pick(m, const [
+          'icon_url',
+          'logo_url',
+          'image_url',
+          'company_icon_url',
+        ]),
+      });
+    }
+    return parsed;
+  }
+
   /// Unwraps the distinct GraphQL user containers until it reaches the node
   /// that actually owns `legacy`.  Reading a wrapper's missing `legacy` was
   /// the reason valid profile counters were serialized as zero.
@@ -499,6 +609,7 @@ class TwitterUser {
       'bio': bio,
       'bio_links': bioLinks,
       'professional_category': professionalCategory,
+      'work_experiences': workExperiences,
       'location': location,
       'pinned_tweet_id_str': pinnedTweetIdStr,
       'parody_commentary_fan_label': parodyCommentaryFanLabel,
@@ -544,6 +655,12 @@ class TwitterUser {
     if (merged.birthdateDay == null && previous.birthdateDay != null) {
       merged = merged.copyWith(birthdateDay: previous.birthdateDay);
     }
+    if (merged.listedCount == 0 && previous.listedCount > 0) {
+      merged = merged.copyWith(listedCount: previous.listedCount);
+    }
+    if (merged.workExperiences.isEmpty && previous.workExperiences.isNotEmpty) {
+      merged = merged.copyWith(workExperiences: previous.workExperiences);
+    }
     return merged;
   }
 
@@ -581,6 +698,7 @@ class TwitterUser {
     bool? canDm,
     bool? canMediaTag,
     List<Map<String, String>>? bioLinks,
+    List<Map<String, String>>? workExperiences,
   }) {
     return TwitterUser(
       restId: restId ?? this.restId,
@@ -593,6 +711,7 @@ class TwitterUser {
       bio: bio ?? this.bio,
       bioLinks: bioLinks ?? this.bioLinks,
       professionalCategory: professionalCategory ?? this.professionalCategory,
+      workExperiences: workExperiences ?? this.workExperiences,
       location: location ?? this.location,
       pinnedTweetIdStr: pinnedTweetIdStr ?? this.pinnedTweetIdStr,
       parodyCommentaryFanLabel:

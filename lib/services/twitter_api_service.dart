@@ -493,7 +493,7 @@ class TwitterApiService {
     final fieldToggles = _mergeBooleanFlags({
       "withPayments": false,
       "withDmBlocks": false,
-      "withAuxiliaryUserLabels": false,
+      "withAuxiliaryUserLabels": true,
     }, extraFieldToggles);
 
     final queryParameters = {

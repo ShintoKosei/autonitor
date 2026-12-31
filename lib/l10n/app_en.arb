@@ -1299,5 +1299,17 @@
   "chart_latest": "Latest",
   "chart_change": "Change",
   "chart_data_points": "{count} observations",
-  "@chart_data_points": {"placeholders": {"count": {"type": "int"}}}
+  "@chart_data_points": {"placeholders": {"count": {"type": "int"}}},
+  "show_more": "Show more",
+  "show_less": "Show less",
+  "work_experience_summary": "{title} at {company}",
+  "@work_experience_summary": {"placeholders": {"company": {"type": "String"}, "title": {"type": "String"}}},
+  "compare_mode_full": "Full (all snapshots cumulative)",
+  "compare_mode_last": "Compare with last snapshot (default)",
+  "compare_mode_pick": "Pick snapshot",
+  "compare_mode_banner": "Compare: {fromRunId} → {toRunId}",
+  "@compare_mode_banner": {"placeholders": {"fromRunId": {"type": "String"}, "toRunId": {"type": "String"}}},
+  "switch_back_full": "Back to full",
+  "pick_snapshot_title": "Pick a snapshot to compare",
+  "no_other_snapshots": "No other snapshots available to compare"
 }

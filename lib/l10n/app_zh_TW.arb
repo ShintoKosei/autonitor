@@ -320,5 +320,15 @@
   "chart_start": "起始",
   "chart_latest": "最新",
   "chart_change": "變化",
-  "chart_data_points": "{count} 個觀測點"
+  "chart_data_points": "{count} 個觀測點",
+  "show_more": "顯示更多",
+  "show_less": "收起",
+  "work_experience_summary": "在 {company} 擔任 {title}",
+  "compare_mode_full": "全量（全部快照累計）",
+  "compare_mode_last": "與上次快照對比（預設）",
+  "compare_mode_pick": "選擇快照",
+  "compare_mode_banner": "對比：{fromRunId} → {toRunId}",
+  "switch_back_full": "切回全量",
+  "pick_snapshot_title": "選擇要對比的歷史快照",
+  "no_other_snapshots": "暫無其他歷史快照可供對比"
 }

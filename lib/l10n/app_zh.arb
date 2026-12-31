@@ -320,5 +320,15 @@
   "chart_start": "起始",
   "chart_latest": "最新",
   "chart_change": "变化",
-  "chart_data_points": "{count} 个观测点"
+  "chart_data_points": "{count} 个观测点",
+  "show_more": "显示更多",
+  "show_less": "收起",
+  "work_experience_summary": "在 {company} 担任 {title}",
+  "compare_mode_full": "全量（全部快照累计）",
+  "compare_mode_last": "与上次快照对比（默认）",
+  "compare_mode_pick": "选择快照",
+  "compare_mode_banner": "对比：{fromRunId} → {toRunId}",
+  "switch_back_full": "切回全量",
+  "pick_snapshot_title": "选择要对比的历史快照",
+  "no_other_snapshots": "暂无其他历史快照可供对比"
 }

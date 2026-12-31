@@ -233,7 +233,20 @@ class NewNetworkDataFetcher {
           continue;
         }
 
-        newUsers[user.restId] = user;
+        final prev = newUsers[user.restId];
+        newUsers[user.restId] = prev == null
+            ? user
+            : user.copyWith(
+                listedCount:
+                    user.listedCount == 0 && prev.listedCount > 0
+                        ? prev.listedCount
+                        : user.listedCount,
+                workExperiences:
+                    user.workExperiences.isEmpty &&
+                            prev.workExperiences.isNotEmpty
+                        ? prev.workExperiences
+                        : user.workExperiences,
+              );
         convertedCount++;
       }
       _log(

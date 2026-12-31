@@ -335,6 +335,8 @@ extension _HomePageWidgets on _HomePageState {
   /// 构建账号视图入口
   Widget _buildAccountView(BuildContext context) {
     final cacheAsyncValue = ref.watch(cacheProvider);
+    final compareMode = ref.watch(homeCompareModeProvider);
+    final compareAsync = ref.watch(homeCompareResultProvider);
     final mediaDir = ref.watch(appSupportDirProvider).value;
     return cacheAsyncValue.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -343,7 +345,17 @@ extension _HomePageWidgets on _HomePageState {
         if (cacheData == null) {
           return _buildNoDataState(context, () {});
         }
-        return _buildDataDisplay(context, cacheData, mediaDir);
+        if (compareMode.isCompareMode && compareAsync.isLoading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        return _buildDataDisplay(
+          context,
+          cacheData,
+          mediaDir,
+          compareResult: compareMode.isCompareMode
+              ? compareAsync.valueOrNull
+              : null,
+        );
       },
     );
   }
@@ -352,9 +364,64 @@ extension _HomePageWidgets on _HomePageState {
   Widget _buildDataDisplay(
     BuildContext context,
     CacheData cache,
-    String? mediaDir,
-  ) {
+    String? mediaDir, {
+    HistoryCompareResult? compareResult,
+  }) {
     final l10n = AppLocalizations.of(context)!;
+
+    int countOf(String key, int fullCount) =>
+        compareResult != null
+            ? (compareResult.categories[key]?.length ?? 0)
+            : fullCount;
+
+    List<TwitterUser> toTwitterUsers(List<FollowUser> list) {
+      return list.map((u) {
+        if (u.latestRawJson != null && u.latestRawJson!.isNotEmpty) {
+          try {
+            final parsed = TwitterUser.fromJson(
+              Map<String, dynamic>.from(jsonDecode(u.latestRawJson!) as Map),
+            );
+            return parsed.copyWith(
+              isFollower: u.isFollower,
+              isFollowing: u.isFollowing,
+            );
+          } catch (_) {}
+        }
+        return TwitterUser(
+          restId: u.userId,
+          screenName: u.screenName,
+          name: u.name,
+          avatarUrl: u.avatarUrl,
+          avatarLocalPath: u.avatarLocalPath,
+          bannerUrl: u.bannerUrl,
+          bannerLocalPath: u.bannerLocalPath,
+          bio: u.bio,
+          isFollower: u.isFollower,
+          isFollowing: u.isFollowing,
+        );
+      }).toList();
+    }
+
+    VoidCallback? tapFor(String key) {
+      if (compareResult == null) return null;
+      return () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => UserListPage(
+              ownerId: cache.accountId,
+              categoryKey: key,
+              overrideUsers: toTwitterUsers(
+                compareResult.categories[key] ?? const [],
+              ),
+              subtitle: l10n.compare_mode_banner(
+                compareResult.fromRunId,
+                compareResult.toRunId,
+              ),
+            ),
+          ),
+        );
+      };
+    }
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 88.0),
@@ -370,93 +437,109 @@ extension _HomePageWidgets on _HomePageState {
                 'profile_update',
                 Icons.badge_outlined,
                 l10n.profile_updates,
-                cache.profileUpdatedCount,
+                countOf('profile_update', cache.profileUpdatedCount),
+                onTap: tapFor('profile_update'),
               ),
               _buildDetailListItem(
                 context,
                 'new_followers_following',
                 Icons.person_add_alt_1_outlined,
                 l10n.new_followers_following,
-                cache.newFollowersCount,
+                countOf('new_followers_following', cache.newFollowersCount),
+                onTap: tapFor('new_followers_following'),
               ),
               _buildDetailListItem(
                 context,
                 'be_followed_back',
                 Icons.group_add_outlined,
                 l10n.be_followed_back,
-                cache.refollowedCount,
+                countOf('be_followed_back', cache.refollowedCount),
+                onTap: tapFor('be_followed_back'),
               ),
               _buildDetailListItem(
                 context,
                 'followed_back',
                 Icons.person_add_outlined,
                 l10n.followed_back,
-                cache.followedBackCount,
+                countOf('followed_back', cache.followedBackCount),
+                onTap: tapFor('followed_back'),
               ),
               _buildDetailListItem(
                 context,
                 'normal_unfollowed',
                 Icons.person_remove_outlined,
                 l10n.normal_unfollowed,
-                cache.unfollowedCount,
+                countOf('normal_unfollowed', cache.unfollowedCount),
+                onTap: tapFor('normal_unfollowed'),
               ),
               _buildDetailListItem(
                 context,
                 'self_unfollowed',
                 Icons.person_off_outlined,
                 l10n.self_unfollowed,
-                cache.selfUnfollowedCount,
+                countOf('self_unfollowed', cache.selfUnfollowedCount),
+                onTap: tapFor('self_unfollowed'),
               ),
               _buildDetailListItem(
                 context,
                 'mutual_unfollowed',
                 Icons.group_off_rounded,
                 l10n.mutual_unfollowed,
-                cache.mutualUnfollowedCount,
+                countOf('mutual_unfollowed', cache.mutualUnfollowedCount),
+                onTap: tapFor('mutual_unfollowed'),
               ),
               _buildDetailListItem(
                 context,
                 'oneway_unfollowed',
                 Icons.group_off_outlined,
                 l10n.oneway_unfollowed,
-                cache.singleUnfollowedCount,
+                countOf('oneway_unfollowed', cache.singleUnfollowedCount),
+                onTap: tapFor('oneway_unfollowed'),
               ),
               _buildDetailListItem(
                 context,
                 'temporarily_restricted',
                 Icons.warning_amber_rounded,
                 l10n.temporarily_restricted,
-                cache.temporarilyRestrictedCount,
+                countOf(
+                  'temporarily_restricted',
+                  cache.temporarilyRestrictedCount,
+                ),
+                onTap: tapFor('temporarily_restricted'),
               ),
               _buildDetailListItem(
                 context,
                 'suspended',
                 Icons.lock_outline,
                 l10n.suspended,
-                cache.frozenCount,
+                countOf('suspended', cache.frozenCount),
+                onTap: tapFor('suspended'),
               ),
               _buildDetailListItem(
                 context,
                 'deactivated',
                 Icons.no_accounts_outlined,
                 l10n.deactivated,
-                cache.deactivatedCount,
+                countOf('deactivated', cache.deactivatedCount),
+                onTap: tapFor('deactivated'),
               ),
               _buildDetailListItem(
                 context,
                 'recovered',
                 Icons.refresh_rounded,
                 l10n.recovered,
-                cache.recoveredCount,
+                countOf('recovered', cache.recoveredCount),
                 showDivider: true,
+                onTap: tapFor('recovered'),
               ),
               _buildDetailListItem(
                 context,
                 'other_reasons',
                 Icons.help_outline,
                 l10n.other_reasons,
-                cache.otherReasonsCount,
+                countOf('other_reasons', cache.otherReasonsCount),
                 showDivider: false,
+                onTap: tapFor('other_reasons'),
               ),
             ],
           ),

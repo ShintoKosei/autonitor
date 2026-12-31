@@ -2021,6 +2021,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} observations'**
   String chart_data_points(int count);
+
+  /// No description provided for @show_more.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get show_more;
+
+  /// No description provided for @show_less.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get show_less;
+
+  /// No description provided for @work_experience_summary.
+  ///
+  /// In en, this message translates to:
+  /// **'{title} at {company}'**
+  String work_experience_summary(String company, String title);
+
+  /// No description provided for @compare_mode_full.
+  ///
+  /// In en, this message translates to:
+  /// **'Full (all snapshots cumulative)'**
+  String get compare_mode_full;
+
+  /// No description provided for @compare_mode_last.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare with last snapshot (default)'**
+  String get compare_mode_last;
+
+  /// No description provided for @compare_mode_pick.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick snapshot'**
+  String get compare_mode_pick;
+
+  /// No description provided for @compare_mode_banner.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare: {fromRunId} → {toRunId}'**
+  String compare_mode_banner(String fromRunId, String toRunId);
+
+  /// No description provided for @switch_back_full.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to full'**
+  String get switch_back_full;
+
+  /// No description provided for @pick_snapshot_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a snapshot to compare'**
+  String get pick_snapshot_title;
+
+  /// No description provided for @no_other_snapshots.
+  ///
+  /// In en, this message translates to:
+  /// **'No other snapshots available to compare'**
+  String get no_other_snapshots;
 }
 
 class _AppLocalizationsDelegate

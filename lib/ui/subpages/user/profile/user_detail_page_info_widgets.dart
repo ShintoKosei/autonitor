@@ -16,8 +16,12 @@ extension _UserDetailPageInfoWidgets on _UserDetailPageState {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (widget.user.bio != null && widget.user.bio!.isNotEmpty) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 _buildBioRichText(context, widget.user.bio!),
+              ],
+              if (widget.user.workExperiences.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _buildWorkExperienceSection(context),
               ],
             ],
           ),
@@ -29,7 +33,7 @@ extension _UserDetailPageInfoWidgets on _UserDetailPageState {
   Widget _buildNameHeader(BuildContext context) {
     final textStyle = Theme.of(
       context,
-    ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, fontSize: 20);
+    ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, fontSize: 22);
     return SelectableText.rich(
       TextSpan(
         style: textStyle,
@@ -219,7 +223,204 @@ extension _UserDetailPageInfoWidgets on _UserDetailPageState {
         ),
       );
     }
-    return SelectableText.rich(TextSpan(children: spans));
+    final shouldCollapse =
+        bio.length > 160 || '\n'.allMatches(bio).length >= 4;
+    if (shouldCollapse && !_bioExpanded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text.rich(
+            TextSpan(children: spans),
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 2),
+          GestureDetector(
+            onTap: () => _setState(() => _bioExpanded = true),
+            child: Text(
+              l10n.show_more,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SelectableText.rich(TextSpan(children: spans)),
+        if (shouldCollapse && _bioExpanded) ...[
+          const SizedBox(height: 2),
+          GestureDetector(
+            onTap: () => _setState(() => _bioExpanded = false),
+            child: Text(
+              l10n.show_less,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildWorkExperienceSection(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final items = widget.user.workExperiences;
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    final first = items.first;
+    final firstCompany = first['company'] ?? '';
+    final firstTitle = first['title'] ?? '';
+    final firstIcon = first['icon_url'] ?? '';
+    final summary = (firstCompany.isNotEmpty && firstTitle.isNotEmpty)
+        ? l10n.work_experience_summary(firstCompany, firstTitle)
+        : (firstTitle.isNotEmpty ? firstTitle : firstCompany);
+
+    Widget buildIcon(String url, double size) {
+      if (url.isNotEmpty) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(size >= 40 ? 8 : 4),
+          child: Image.network(
+            url,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Container(
+              width: size,
+              height: size,
+              color: cs.surfaceContainerHighest,
+              child: Icon(
+                Icons.work_outline,
+                size: size * 0.55,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ),
+        );
+      }
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(size >= 40 ? 8 : 4),
+        ),
+        child: Icon(
+          Icons.work_outline,
+          size: size * 0.55,
+          color: cs.onSurfaceVariant,
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          onTap: () => _setState(() => _workExpExpanded = !_workExpExpanded),
+          borderRadius: BorderRadius.circular(6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                buildIcon(firstIcon, 20),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    summary,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: cs.onSurface,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  _workExpExpanded
+                      ? Icons.keyboard_arrow_up
+                      : Icons.keyboard_arrow_down,
+                  size: 18,
+                  color: cs.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Icon(Icons.info_outline, size: 16, color: cs.onSurfaceVariant),
+              ],
+            ),
+          ),
+        ),
+        if (_workExpExpanded) ...[
+          const SizedBox(height: 8),
+          for (final item in items) ...[
+            Builder(
+              builder: (_) {
+                final title = item['title'] ?? '';
+                final company = item['company'] ?? '';
+                final empType = item['employment_type'] ?? '';
+                final start = item['start_date'] ?? '';
+                final end = item['end_date'] ?? '';
+                final duration = item['duration'] ?? '';
+                final icon = item['icon_url'] ?? '';
+                final line2 = [
+                  company,
+                  empType,
+                ].where((s) => s.isNotEmpty).join(' · ');
+                final range = [start, end].where((s) => s.isNotEmpty).join(' - ');
+                final line3 = [
+                  range,
+                  duration,
+                ].where((s) => s.isNotEmpty).join(' · ');
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      buildIcon(icon, 44),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (title.isNotEmpty)
+                              Text(
+                                title,
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            if (line2.isNotEmpty)
+                              Text(
+                                line2,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: cs.onSurface,
+                                ),
+                              ),
+                            if (line3.isNotEmpty)
+                              Text(
+                                line3,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
+      ],
+    );
   }
 
   Widget _buildMetadataRow(BuildContext context) {

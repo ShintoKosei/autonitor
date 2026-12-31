@@ -50,13 +50,31 @@ extension _UserDetailPageStatWidgets on _UserDetailPageState {
       ),
     ];
 
+    final primaryItems = items.take(2).toList();
+    final secondaryItems = items.skip(2).toList();
+
     // 对齐 X 个人主页：「数字(粗体) 标签(灰色)」行内排列，无卡片边框。
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-      child: Wrap(
-        spacing: 16.0,
-        runSpacing: 4.0,
-        children: items.map((item) => _buildGridItem(context, item)).toList(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 16.0,
+            runSpacing: 4.0,
+            children: primaryItems
+                .map((item) => _buildGridItem(context, item))
+                .toList(),
+          ),
+          const SizedBox(height: 2),
+          Wrap(
+            spacing: 14.0,
+            runSpacing: 2.0,
+            children: secondaryItems
+                .map((item) => _buildGridItem(context, item))
+                .toList(),
+          ),
+        ],
       ),
     );
   }

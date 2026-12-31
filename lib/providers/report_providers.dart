@@ -6,8 +6,43 @@ import '../models/cache_data.dart';
 import '../models/twitter_user.dart';
 import '../main.dart';
 import '../repositories/analysis_report_repository.dart';
+import '../services/database.dart';
 import 'auth_provider.dart';
 import 'package:autonitor/services/log_service.dart';
+
+@immutable
+class HomeCompareMode {
+  final bool isCompareMode;
+  final String? targetRunId;
+
+  const HomeCompareMode.full() : isCompareMode = false, targetRunId = null;
+
+  const HomeCompareMode.lastSnapshot()
+    : isCompareMode = true,
+      targetRunId = null;
+
+  const HomeCompareMode.snapshot(String runId)
+    : isCompareMode = true,
+      targetRunId = runId;
+}
+
+final homeCompareModeProvider = StateProvider<HomeCompareMode>(
+  (ref) => const HomeCompareMode.full(),
+);
+
+final homeCompareResultProvider = FutureProvider.autoDispose<HistoryCompareResult?>((
+  ref,
+) async {
+  final mode = ref.watch(homeCompareModeProvider);
+  if (!mode.isCompareMode) return null;
+  final activeAccount = ref.watch(activeAccountProvider);
+  if (activeAccount == null) return null;
+  final db = ref.watch(databaseProvider);
+  return db.compareHistoryWithLatest(
+    activeAccount.id,
+    fromRunId: mode.targetRunId,
+  );
+});
 
 @immutable
 class UserListParam {
