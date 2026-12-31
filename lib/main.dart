@@ -12,6 +12,7 @@ import 'package:autonitor/models/app_settings.dart';
 import 'package:autonitor/ui/main_scaffold.dart';
 import 'l10n/app_localizations.dart';
 import 'providers/settings_provider.dart';
+import 'native/native_core.dart';
 import 'services/database.dart';
 import 'services/scheduled_sync_service.dart';
 import 'services/secure_storage_service.dart';
@@ -25,7 +26,7 @@ final databaseProvider = Provider<AppDatabase>((ref) {
   return AppDatabase();
 });
 
-Future<void> main() async {
+Future<void> _initialize() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isAndroid) {
     FlutterForegroundTask.initCommunicationPort();
@@ -38,7 +39,18 @@ Future<void> main() async {
   }
 
   await initializeDateFormatting();
+}
 
+// Called by the SwiftUI host. No widget tree or FlutterViewController.
+@pragma('vm:entry-point')
+Future<void> nativeMain() async {
+  if (!Platform.isIOS) return;
+  await _initialize();
+  await startNativeCore();
+}
+
+Future<void> main() async {
+  await _initialize();
   runApp(const ProviderScope(child: MyApp()));
 }
 
