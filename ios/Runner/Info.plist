@@ -3,13 +3,21 @@
 <plist version="1.0">
 <dict>
 	<!-- 1. flutter_foreground_task registers this handler on launch. Without the entry it would
-	        do so too late under UIScene. No background mode is enabled, so it never runs.
-	     2. BGContinuedProcessingTask on iOS 26+, see SyncSessionHandler.swift. -->
+	        do so too late under UIScene. Its background fetch mode remains disabled.
+	     2. BGContinuedProcessingTask on iOS 26+, see SyncSessionHandler.swift.
+	     3. Opt-in scheduled sync, independent of a manually started sync. -->
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.pravera.flutter_foreground_task.refresh</string>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).sync</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).scheduled-sync</string>
 	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>processing</string>
+	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Verify your identity before showing a saved account cookie.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
@@ -59,16 +67,12 @@
 					<string>flutter</string>
 					<key>UISceneDelegateClassName</key>
 					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
-					<key>UISceneStoryboardFile</key>
-					<string>Main</string>
 				</dict>
 			</array>
 		</dict>
 	</dict>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
-	<key>UIMainStoryboardFile</key>
-	<string>Main</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

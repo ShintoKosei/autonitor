@@ -7,15 +7,44 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A17A00212F00000100000001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A17A00202F00000100000001 /* Localizable.xcstrings */; };
+		A17A00312F00000100000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A17A00302F00000100000001 /* PrivacyInfo.xcprivacy */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		A17A00022F00000100000001 /* FileExportHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000001 /* FileExportHandler.swift */; };
+		A17A00022F00000100000018 /* PeopleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000018 /* PeopleView.swift */; };
+		A17A00022F00000100000017 /* WebLoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000017 /* WebLoginView.swift */; };
+		A17A00022F00000100000016 /* AccountsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000016 /* AccountsView.swift */; };
+		A17A00022F00000100000015 /* PreferencesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000015 /* PreferencesView.swift */; };
+		A17A00022F00000100000014 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000014 /* HomeView.swift */; };
+		A17A00022F00000100000019 /* SyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000019 /* SyncView.swift */; };
+		A17A00022F00000100000013 /* NativeTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000013 /* NativeTabs.swift */; };
+		A17A00022F00000100000020 /* AppUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000020 /* AppUI.swift */; };
+		A17A00022F00000100000031 /* NetworkPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000031 /* NetworkPreferences.swift */; };
+		A17A00022F00000100000032 /* SettingsFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000032 /* SettingsFiles.swift */; };
+		A17A00022F00000100000033 /* LogViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000033 /* LogViewer.swift */; };
+		A17A00022F00000100000034 /* BackupPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000034 /* BackupPreferences.swift */; };
+		A17A00022F00000100000035 /* AboutPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000035 /* AboutPreferences.swift */; };
+		A17A00022F00000100000036 /* AppAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000036 /* AppAppearance.swift */; };
+		A17A00022F00000100000038 /* SchedulePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000038 /* SchedulePreferences.swift */; };
+		A17A00022F00000100000037 /* ScheduleCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000037 /* ScheduleCoordinator.swift */; };
+		A17A00022F00000100000028 /* RunHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000028 /* RunHistory.swift */; };
+		A17A00022F00000100000029 /* RecentSearches.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000029 /* RecentSearches.swift */; };
+		A17A00022F00000100000030 /* AccountCredentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000030 /* AccountCredentials.swift */; };
+		A17A00022F00000100000023 /* ProfileContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000023 /* ProfileContent.swift */; };
+		A17A00022F00000100000024 /* ProfileMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000024 /* ProfileMedia.swift */; };
+		A17A00022F00000100000025 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000025 /* ProfileView.swift */; };
+		A17A00022F00000100000026 /* ProfileChanges.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000026 /* ProfileChanges.swift */; };
+		A17A00022F00000100000027 /* ProfileMetricChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000027 /* ProfileMetricChart.swift */; };
+		A17A00022F00000100000021 /* SocialList.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000021 /* SocialList.swift */; };
+		A17A00022F00000100000022 /* PeoplePaging.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000022 /* PeoplePaging.swift */; };
+		A17A00022F00000100000012 /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000012 /* AppStore.swift */; };
+		A17A00022F00000100000011 /* Core.g.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000011 /* Core.g.swift */; };
 		A17A00022F00000100000002 /* SyncSessionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A00012F00000100000002 /* SyncSessionHandler.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
-		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 /* End PBXBuildFile section */
@@ -44,6 +73,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A17A00202F00000100000001 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		A17A00302F00000100000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
@@ -53,6 +84,34 @@
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		A17A00012F00000100000001 /* FileExportHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileExportHandler.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000018 /* PeopleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleView.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000017 /* WebLoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebLoginView.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000016 /* AccountsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountsView.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000015 /* PreferencesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesView.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000014 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000019 /* SyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncView.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000013 /* NativeTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTabs.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000020 /* AppUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUI.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000031 /* NetworkPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkPreferences.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000032 /* SettingsFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsFiles.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000033 /* LogViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogViewer.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000034 /* BackupPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupPreferences.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000035 /* AboutPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutPreferences.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000036 /* AppAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAppearance.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000038 /* SchedulePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchedulePreferences.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000037 /* ScheduleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleCoordinator.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000028 /* RunHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunHistory.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000029 /* RecentSearches.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentSearches.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000030 /* AccountCredentials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountCredentials.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000023 /* ProfileContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileContent.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000024 /* ProfileMedia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileMedia.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000025 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000026 /* ProfileChanges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileChanges.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000027 /* ProfileMetricChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileMetricChart.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000021 /* SocialList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialList.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000022 /* PeoplePaging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeoplePaging.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000012 /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
+		A17A00012F00000100000011 /* Core.g.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Core.g.swift; sourceTree = "<group>"; };
 		A17A00012F00000100000002 /* SyncSessionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncSessionHandler.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
@@ -119,6 +178,8 @@
 		97C146F01CF9000F007C117D /* Runner */ = {
 			isa = PBXGroup;
 			children = (
+				A17A00202F00000100000001 /* Localizable.xcstrings */,
+				A17A00302F00000100000001 /* PrivacyInfo.xcprivacy */,
 				97C146FA1CF9000F007C117D /* Main.storyboard */,
 				97C146FD1CF9000F007C117D /* Assets.xcassets */,
 				97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */,
@@ -128,6 +189,34 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				A17A00012F00000100000001 /* FileExportHandler.swift */,
+				A17A00012F00000100000018 /* PeopleView.swift */,
+				A17A00012F00000100000017 /* WebLoginView.swift */,
+				A17A00012F00000100000016 /* AccountsView.swift */,
+				A17A00012F00000100000015 /* PreferencesView.swift */,
+				A17A00012F00000100000014 /* HomeView.swift */,
+				A17A00012F00000100000019 /* SyncView.swift */,
+				A17A00012F00000100000013 /* NativeTabs.swift */,
+				A17A00012F00000100000020 /* AppUI.swift */,
+				A17A00012F00000100000031 /* NetworkPreferences.swift */,
+				A17A00012F00000100000032 /* SettingsFiles.swift */,
+				A17A00012F00000100000033 /* LogViewer.swift */,
+				A17A00012F00000100000034 /* BackupPreferences.swift */,
+				A17A00012F00000100000035 /* AboutPreferences.swift */,
+				A17A00012F00000100000036 /* AppAppearance.swift */,
+				A17A00012F00000100000038 /* SchedulePreferences.swift */,
+				A17A00012F00000100000037 /* ScheduleCoordinator.swift */,
+				A17A00012F00000100000028 /* RunHistory.swift */,
+				A17A00012F00000100000029 /* RecentSearches.swift */,
+				A17A00012F00000100000030 /* AccountCredentials.swift */,
+				A17A00012F00000100000023 /* ProfileContent.swift */,
+				A17A00012F00000100000024 /* ProfileMedia.swift */,
+				A17A00012F00000100000025 /* ProfileView.swift */,
+				A17A00012F00000100000026 /* ProfileChanges.swift */,
+				A17A00012F00000100000027 /* ProfileMetricChart.swift */,
+				A17A00012F00000100000021 /* SocialList.swift */,
+				A17A00012F00000100000022 /* PeoplePaging.swift */,
+				A17A00012F00000100000012 /* AppStore.swift */,
+				A17A00012F00000100000011 /* Core.g.swift */,
 				A17A00012F00000100000002 /* SyncSessionHandler.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -203,6 +292,8 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				"zh-Hans",
+				"zh-Hant",
 				Base,
 			);
 			mainGroup = 97C146E51CF9000F007C117D;
@@ -234,7 +325,8 @@
 				97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */,
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
-				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+				A17A00212F00000100000001 /* Localizable.xcstrings in Resources */,
+				A17A00312F00000100000001 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -291,6 +383,34 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				A17A00022F00000100000001 /* FileExportHandler.swift in Sources */,
+				A17A00022F00000100000018 /* PeopleView.swift in Sources */,
+				A17A00022F00000100000017 /* WebLoginView.swift in Sources */,
+				A17A00022F00000100000016 /* AccountsView.swift in Sources */,
+				A17A00022F00000100000015 /* PreferencesView.swift in Sources */,
+				A17A00022F00000100000014 /* HomeView.swift in Sources */,
+				A17A00022F00000100000019 /* SyncView.swift in Sources */,
+				A17A00022F00000100000013 /* NativeTabs.swift in Sources */,
+				A17A00022F00000100000020 /* AppUI.swift in Sources */,
+				A17A00022F00000100000031 /* NetworkPreferences.swift in Sources */,
+				A17A00022F00000100000032 /* SettingsFiles.swift in Sources */,
+				A17A00022F00000100000033 /* LogViewer.swift in Sources */,
+				A17A00022F00000100000034 /* BackupPreferences.swift in Sources */,
+				A17A00022F00000100000035 /* AboutPreferences.swift in Sources */,
+				A17A00022F00000100000036 /* AppAppearance.swift in Sources */,
+				A17A00022F00000100000038 /* SchedulePreferences.swift in Sources */,
+				A17A00022F00000100000037 /* ScheduleCoordinator.swift in Sources */,
+				A17A00022F00000100000028 /* RunHistory.swift in Sources */,
+				A17A00022F00000100000029 /* RecentSearches.swift in Sources */,
+				A17A00022F00000100000030 /* AccountCredentials.swift in Sources */,
+				A17A00022F00000100000023 /* ProfileContent.swift in Sources */,
+				A17A00022F00000100000024 /* ProfileMedia.swift in Sources */,
+				A17A00022F00000100000025 /* ProfileView.swift in Sources */,
+				A17A00022F00000100000026 /* ProfileChanges.swift in Sources */,
+				A17A00022F00000100000027 /* ProfileMetricChart.swift in Sources */,
+				A17A00022F00000100000021 /* SocialList.swift in Sources */,
+				A17A00022F00000100000022 /* PeoplePaging.swift in Sources */,
+				A17A00022F00000100000012 /* AppStore.swift in Sources */,
+				A17A00022F00000100000011 /* Core.g.swift in Sources */,
 				A17A00022F00000100000002 /* SyncSessionHandler.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
