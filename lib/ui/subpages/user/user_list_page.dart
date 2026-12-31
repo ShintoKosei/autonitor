@@ -163,7 +163,11 @@ class UserListTile extends StatelessWidget {
                         context,
                         user.name ?? 'Unknown Name',
                         highlightQuery,
-                        const TextStyle(fontWeight: FontWeight.bold),
+                        TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: theme.colorScheme.onSurface,
+                        ),
                       ),
                     ),
                     maxLines: 1,
@@ -437,6 +441,10 @@ class _UserListPageState extends ConsumerState<UserListPage> {
         return l10n.mutual_unfollowed;
       case 'oneway_unfollowed':
         return l10n.oneway_unfollowed;
+      case 'locked':
+        return l10n.protected_locked;
+      case 'unlocked':
+        return l10n.protected_unlocked;
       case 'self_unfollowed':
         return l10n.self_unfollowed;
       case 'temporarily_restricted':

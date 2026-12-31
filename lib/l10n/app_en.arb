@@ -1311,5 +1311,7 @@
   "@compare_mode_banner": {"placeholders": {"fromRunId": {"type": "String"}, "toRunId": {"type": "String"}}},
   "switch_back_full": "Back to full",
   "pick_snapshot_title": "Pick a snapshot to compare",
-  "no_other_snapshots": "No other snapshots available to compare"
+  "no_other_snapshots": "No other snapshots available to compare",
+  "protected_locked": "Locked (Protected)",
+  "protected_unlocked": "Unlocked (Public)"
 }

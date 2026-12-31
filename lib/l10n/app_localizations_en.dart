@@ -1082,4 +1082,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get no_other_snapshots => 'No other snapshots available to compare';
+
+  @override
+  String get protected_locked => 'Locked (Protected)';
+
+  @override
+  String get protected_unlocked => 'Unlocked (Public)';
 }

@@ -330,5 +330,7 @@
   "compare_mode_banner": "对比：{fromRunId} → {toRunId}",
   "switch_back_full": "切回全量",
   "pick_snapshot_title": "选择要对比的历史快照",
-  "no_other_snapshots": "暂无其他历史快照可供对比"
+  "no_other_snapshots": "暂无其他历史快照可供对比",
+  "protected_locked": "锁推",
+  "protected_unlocked": "解锁"
 }

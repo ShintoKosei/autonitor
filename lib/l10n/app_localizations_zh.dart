@@ -1059,6 +1059,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get no_other_snapshots => '暂无其他历史快照可供对比';
+
+  @override
+  String get protected_locked => '锁推';
+
+  @override
+  String get protected_unlocked => '解锁';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -2116,4 +2122,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get no_other_snapshots => '暫無其他歷史快照可供對比';
+
+  @override
+  String get protected_locked => '鎖推';
+
+  @override
+  String get protected_unlocked => '解鎖';
 }

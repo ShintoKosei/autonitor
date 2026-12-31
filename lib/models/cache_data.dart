@@ -20,6 +20,8 @@ class CacheData {
   final int followedBackCount;
   final int newFollowersCount;
   final int temporarilyRestrictedCount;
+  final int lockedCount;
+  final int unlockedCount;
   final int recoveredCount;
   final int profileUpdatedCount;
   final int otherReasonsCount;
@@ -40,6 +42,8 @@ class CacheData {
     this.followedBackCount = 0,
     required this.newFollowersCount,
     required this.temporarilyRestrictedCount,
+    this.lockedCount = 0,
+    this.unlockedCount = 0,
     required this.recoveredCount,
     required this.profileUpdatedCount,
     required this.otherReasonsCount,
@@ -63,6 +67,8 @@ class CacheData {
       followedBackCount: json['followedBackCount'] ?? 0,
       newFollowersCount: json['newFollowersCount'] ?? 0,
       temporarilyRestrictedCount: json['temporarilyRestrictedCount'] ?? 0,
+      lockedCount: json['lockedCount'] ?? 0,
+      unlockedCount: json['unlockedCount'] ?? 0,
       recoveredCount: json['recoveredCount'] ?? 0,
       profileUpdatedCount: json['profileUpdatedCount'] ?? 0,
       lastRunId: json['lastRunId'] ?? '',
@@ -88,6 +94,8 @@ class CacheData {
       'followedBackCount': followedBackCount,
       'newFollowersCount': newFollowersCount,
       'temporarilyRestrictedCount': temporarilyRestrictedCount,
+      'lockedCount': lockedCount,
+      'unlockedCount': unlockedCount,
       'recoveredCount': recoveredCount,
       'profileUpdatedCount': profileUpdatedCount,
       'lastRunId': lastRunId,

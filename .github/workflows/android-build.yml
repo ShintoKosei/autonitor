@@ -56,6 +56,17 @@ jobs:
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
+      - name: Install huacnlee/cargo
+        run: curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh -s -- --no-guard
+
+      - name: Cache huacnlee/cargo shared target
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/targets
+          key: huacnlee-cargo-${{ runner.os }}-${{ hashFiles('net-rust/Cargo.lock') }}
+          restore-keys: |
+            huacnlee-cargo-${{ runner.os }}-
+
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:

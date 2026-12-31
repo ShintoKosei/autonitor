@@ -2081,6 +2081,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No other snapshots available to compare'**
   String get no_other_snapshots;
+
+  /// No description provided for @protected_locked.
+  ///
+  /// In en, this message translates to:
+  /// **'Locked (Protected)'**
+  String get protected_locked;
+
+  /// No description provided for @protected_unlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked (Public)'**
+  String get protected_unlocked;
 }
 
 class _AppLocalizationsDelegate

@@ -795,6 +795,8 @@ WHERE f.status IS NOT NULL
       'self_unfollowed': [],
       'mutual_unfollowed': [],
       'oneway_unfollowed': [],
+      'locked': [],
+      'unlocked': [],
       'temporarily_restricted': [],
       'suspended': [],
       'deactivated': [],
@@ -847,6 +849,26 @@ WHERE f.status IS NOT NULL
       if (isProfileChanged) {
         profileChanged.add(newU);
         categories['profile_update']!.add(newU);
+      }
+
+      if (oldU != null && newU != null) {
+        bool readProtected(String? raw) {
+          if (raw == null || raw.isEmpty) return false;
+          try {
+            final map = jsonDecode(raw) as Map;
+            return map['is_protected'] == true;
+          } catch (_) {
+            return false;
+          }
+        }
+
+        final oldP = readProtected(oldU.latestRawJson);
+        final newP = readProtected(newU.latestRawJson);
+        if (!oldP && newP) {
+          categories['locked']!.add(newU);
+        } else if (oldP && !newP) {
+          categories['unlocked']!.add(newU);
+        }
       }
 
       if (!wasF && nowF && !wasG && nowG) {

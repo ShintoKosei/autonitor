@@ -68,16 +68,13 @@ class MyApp extends ConsumerWidget {
             return AppLocalizations.of(context)?.app_title ?? 'Autonitor';
           },
 
-          theme: ThemeData(
-            colorScheme: lightScheme,
-            useMaterial3: true,
+          theme: AppTheme.buildTheme(
+            lightScheme,
             pageTransitionsTheme: pageTransitionsTheme,
           ),
 
-          darkTheme: ThemeData(
-            brightness: Brightness.dark,
-            colorScheme: darkScheme,
-            useMaterial3: true,
+          darkTheme: AppTheme.buildTheme(
+            darkScheme,
             pageTransitionsTheme: pageTransitionsTheme,
           ),
 

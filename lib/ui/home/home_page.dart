@@ -52,6 +52,11 @@ class _HomePageState extends ConsumerState<HomePage> {
                         color: compareMode.isCompareMode ? cs.primary : null,
                       ),
                       tooltip: l10n.compare_with_latest,
+                      position: PopupMenuPosition.under,
+                      constraints: const BoxConstraints(
+                        minWidth: 230,
+                        maxWidth: 320,
+                      ),
                       onSelected: (value) async {
                         final notifier = ref.read(
                           homeCompareModeProvider.notifier,
@@ -64,24 +69,67 @@ class _HomePageState extends ConsumerState<HomePage> {
                           await _pickSnapshotToCompare(ctx, activeAccount.id);
                         }
                       },
-                      itemBuilder: (ctx) => [
-                        CheckedPopupMenuItem(
-                          value: 'full',
-                          checked: !compareMode.isCompareMode,
-                          child: Text(l10n.compare_mode_full),
-                        ),
-                        CheckedPopupMenuItem(
-                          value: 'last',
-                          checked:
-                              compareMode.isCompareMode &&
-                              compareMode.targetRunId == null,
-                          child: Text(l10n.compare_mode_last),
-                        ),
-                        PopupMenuItem(
-                          value: 'pick',
-                          child: Text(l10n.compare_mode_pick),
-                        ),
-                      ],
+                      itemBuilder: (ctx) {
+                        Widget buildItem(
+                          String text, {
+                          required bool selected,
+                          IconData? trailingIcon,
+                        }) {
+                          return Row(
+                            children: [
+                              Icon(
+                                selected ? Icons.check_rounded : trailingIcon,
+                                size: 18,
+                                color: selected
+                                    ? cs.primary
+                                    : cs.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  text,
+                                  softWrap: true,
+                                  style: Theme.of(ctx).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        fontWeight: selected
+                                            ? FontWeight.w600
+                                            : FontWeight.normal,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          );
+                        }
+
+                        return [
+                          PopupMenuItem(
+                            value: 'full',
+                            child: buildItem(
+                              l10n.compare_mode_full,
+                              selected: !compareMode.isCompareMode,
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'last',
+                            child: buildItem(
+                              l10n.compare_mode_last,
+                              selected:
+                                  compareMode.isCompareMode &&
+                                  compareMode.targetRunId == null,
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'pick',
+                            child: buildItem(
+                              l10n.compare_mode_pick,
+                              selected:
+                                  compareMode.isCompareMode &&
+                                  compareMode.targetRunId != null,
+                              trailingIcon: Icons.history_rounded,
+                            ),
+                          ),
+                        ];
+                      },
                     );
                   },
                 ),

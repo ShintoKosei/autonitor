@@ -10,6 +10,8 @@ import '../repositories/account_repository.dart';
 import '../models/sync_progress.dart';
 
 const String kChangeTypeProfileUpdate = 'profile_update';
+const String kChangeTypeLocked = 'locked';
+const String kChangeTypeUnlocked = 'unlocked';
 
 /// Returned by the status resolver when the lookup itself failed (network,
 /// HTTP error, unexpected payload). It is deliberately distinct from any real
@@ -690,6 +692,27 @@ class RelationshipAnalyzer {
                 userSnapshotJson: Value(
                   jsonEncode({'diff': diffs, 'user': newUser.toJson()}),
                 ),
+              ),
+            );
+          }
+          if (!oldUser.isProtected && newUser.isProtected) {
+            reportCompanions.add(
+              ChangeReportsCompanion(
+                ownerId: Value(_ownerId),
+                userId: Value(keptId),
+                changeType: const Value(kChangeTypeLocked),
+                timestamp: Value(now),
+                userSnapshotJson: Value(jsonEncode(newUser.toJson())),
+              ),
+            );
+          } else if (oldUser.isProtected && !newUser.isProtected) {
+            reportCompanions.add(
+              ChangeReportsCompanion(
+                ownerId: Value(_ownerId),
+                userId: Value(keptId),
+                changeType: const Value(kChangeTypeUnlocked),
+                timestamp: Value(now),
+                userSnapshotJson: Value(jsonEncode(newUser.toJson())),
               ),
             );
           }

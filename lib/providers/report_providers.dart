@@ -130,6 +130,8 @@ final cacheProvider = FutureProvider.autoDispose<CacheData?>((ref) async {
       followedBackCount: categoryCounts['followed_back'] ?? 0,
       newFollowersCount: categoryCounts['new_followers_following'] ?? 0,
       temporarilyRestrictedCount: categoryCounts['temporarily_restricted'] ?? 0,
+      lockedCount: categoryCounts['locked'] ?? 0,
+      unlockedCount: categoryCounts['unlocked'] ?? 0,
       recoveredCount: categoryCounts['recovered'] ?? 0,
       profileUpdatedCount: categoryCounts['profile_update'] ?? 0,
       otherReasonsCount:

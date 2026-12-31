@@ -107,6 +107,58 @@ class AppTheme {
     }
   }
 
+  static ThemeData buildTheme(
+    ColorScheme colorScheme, {
+    PageTransitionsTheme? pageTransitionsTheme,
+  }) {
+    final isLight = colorScheme.brightness == Brightness.light;
+    final hairline = colorScheme.outlineVariant.withValues(alpha: 0.45);
+    return ThemeData(
+      useMaterial3: true,
+      brightness: colorScheme.brightness,
+      colorScheme: colorScheme,
+      pageTransitionsTheme: pageTransitionsTheme,
+      appBarTheme: AppBarTheme(
+        elevation: 0,
+        scrolledUnderElevation: 0.5,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          fontSize: 19,
+          fontWeight: FontWeight.bold,
+          color: colorScheme.onSurface,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        color: isLight
+            ? colorScheme.surfaceContainerLowest
+            : colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: hairline, width: 0.8),
+        ),
+      ),
+      dividerTheme: DividerThemeData(
+        thickness: 0.6,
+        space: 1,
+        color: hairline,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        elevation: 3,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: hairline, width: 0.6),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+      ),
+    );
+  }
+
   /// 生成暗色主题方案
   static ColorScheme getDarkScheme({
     required ThemeColor userThemeColor,

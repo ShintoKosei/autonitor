@@ -31,9 +31,11 @@ extension _UserDetailPageInfoWidgets on _UserDetailPageState {
   }
 
   Widget _buildNameHeader(BuildContext context) {
-    final textStyle = Theme.of(
-      context,
-    ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, fontSize: 22);
+    final textStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
+      fontWeight: FontWeight.bold,
+      fontSize: 22,
+      height: 1.25,
+    );
     return SelectableText.rich(
       TextSpan(
         style: textStyle,

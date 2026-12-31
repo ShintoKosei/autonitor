@@ -498,6 +498,22 @@ extension _HomePageWidgets on _HomePageState {
               ),
               _buildDetailListItem(
                 context,
+                'locked',
+                Icons.lock_person_outlined,
+                l10n.protected_locked,
+                countOf('locked', cache.lockedCount),
+                onTap: tapFor('locked'),
+              ),
+              _buildDetailListItem(
+                context,
+                'unlocked',
+                Icons.lock_open_outlined,
+                l10n.protected_unlocked,
+                countOf('unlocked', cache.unlockedCount),
+                onTap: tapFor('unlocked'),
+              ),
+              _buildDetailListItem(
+                context,
                 'temporarily_restricted',
                 Icons.warning_amber_rounded,
                 l10n.temporarily_restricted,
@@ -640,11 +656,26 @@ extension _HomePageWidgets on _HomePageState {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                Text(
-                  count.toString(),
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.secondary,
+                Container(
+                  padding: count > 0
+                      ? const EdgeInsets.symmetric(horizontal: 10, vertical: 2)
+                      : EdgeInsets.zero,
+                  decoration: count > 0
+                      ? BoxDecoration(
+                          color: Theme.of(context).colorScheme.primaryContainer
+                              .withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(12),
+                        )
+                      : null,
+                  child: Text(
+                    count.toString(),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: count > 0
+                          ? Theme.of(context).colorScheme.onPrimaryContainer
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
