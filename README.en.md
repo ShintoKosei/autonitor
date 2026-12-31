@@ -23,7 +23,9 @@ Built with Flutter and an embedded Rust Chrome-fingerprint HTTP transport (`net-
 - **Local-only storage & multi-account**: GPL-3.0 licensed, supports WebView & Cookie login with Android Keystore-backed credential storage—no external servers and no telemetry.
 - **Detailed relationship & status categories**: recomputes **15 categories** on every sync (profile updates, new follows, followed you back, you followed back, unfollowed you, you unfollowed, mutual unfollowed, one-way unfollowed, locked/protected, unlocked/public, temporarily restricted, suspended, deactivated, recovered, other reasons). Switch Home between **Full cumulative** and **Compare with last / chosen snapshot**.
 - **Full profile history, Work Experience & username tracking**: keeps complete change history for name, handle, bio, location, link, avatar, banner, professional category, **work experience** (`GetUserProfilesByIds`), birthday, protected, and verified status. Former usernames remain searchable and resolve to the original account.
-- **Dual UI engine & dynamic colors**: ships with **Miuix (HyperOS 4 Liquid Glass)** by default (`MiuixGlassNavigationBar`, `MiuixGlassTopAppBar`, Monet dynamic colors), switchable to **Material 3** in *Settings → General → UI Style*. Profile and Search pages preserve X-style layout with a compact circular FAB.
+- **Pure Material 3 & native motion**: Material 3 with Monet dynamic colors, Android predictive back, Fade-Through tab transitions, and smooth Home/Search/Multi-select animations. Profile and Search pages preserve X-style layout with a compact circular FAB.
+- **Minimizable sync & instant stop**: leave the sync progress screen anytime and jump back via the persistent bottom-right loading indicator; tapping Stop cancels immediately.
+- **Background-isolate SQLite & smooth snapshot diff**: SQLite runs off the main isolate with chunked event-loop yielding and loading transitions so large databases never freeze on snapshot switches.
 - **Built-in `net-rust` transport & quota-aware sync**: embedded `reqwest + rustls` library (`dart:ffi`) with Chrome cipher ordering—no remote FastAPI proxy required. Automatically falls back from `GetUserProfilesByIds` to `UsersByScreenNames` on low quota or HTTP 429 without stalling, skips unchanged profiles within 7 days, and parallelizes startup with V1 list fetching.
 - **Scheduled background sync & Trusted Circle media archive**: supports interval (min 15m), daily, weekly, monthly, and custom date schedules via Android `AlarmManager` + headless `ForegroundService` with battery optimization, exact alarm, and OEM ROM auto-start guidance. Media archiving supports **Trusted Circle** (union of all local accounts' following + up to 10 seed handles cached 7 days).
 
@@ -81,7 +83,6 @@ flutter build apk --release --split-per-abi --target-platform android-arm64
 
 ## Acknowledgements & License
 
-- [ChuxinNeko/flutter_miuix](https://github.com/ChuxinNeko/flutter_miuix) / [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix) — HyperOS-style Miuix & Liquid Glass components (Apache-2.0)
 - [simolus3/drift](https://github.com/simolus3/drift) — Local SQLite ORM for Flutter (MIT)
 - [seanmonstar/reqwest](https://github.com/seanmonstar/reqwest) / [rustls/rustls](https://github.com/rustls/rustls) — Embedded `net-rust` HTTP & TLS transport (MIT / Apache-2.0)
 

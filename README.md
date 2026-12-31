@@ -23,7 +23,9 @@
 - **纯本地存储与多账号管理**：基于 GPL-3.0 开源，支持多账号 WebView / Cookie 登录，凭据经 Android Keystore 加密存储，无外部服务器依赖与遥测采集。
 - **精细化关系与状态分类**：每次同步自动重算 **15 类变更**（个人资料更新、新增关注、被回关、我回关、被取关、我取关、互关双取、互关单取、锁推、解锁、暂时受限、封禁、注销、恢复、其他原因）；主页支持一键切换「**全量累计**」与「**与上次/指定快照对比**」。
 - **完整资料历史、工作经历与旧用户名反查**：记录昵称、用户名、简介、位置、链接、头像、横幅、职业、工作经历（`GetUserProfilesByIds`）、生日、锁推与认证状态的完整变更列表；旧用户名保留并支持搜索反查原账号。
-- **双 UI 引擎与动态配色**：默认启用 **Miuix（HyperOS 4 液态玻璃）** 风格（`MiuixGlassNavigationBar`、`MiuixGlassTopAppBar`、Monet 动态取色），可在「设置 → 通用 → 界面风格」实时切换回 **Material 3**；个人主页与搜索页保留 X 原生排版体验，右下角采用紧凑圆形悬浮按钮。
+- **纯正 Material 3 与原生动效**：基于 Material 3 + Monet 动态取色，内置 Android 系统级预测性返回、底栏 Fade-Through 切页、首页横幅/模式平滑过渡动画；个人主页与搜索页保留 X 原生排版体验，右下角采用紧凑圆形悬浮按钮。
+- **可最小化同步与即时终止**：支持同步中随时返回其他页面，右下角常驻加载图标一键回到同步进度页；点击终止立即中断同步并停止后台服务。
+- **后台 Isolate SQLite 与无卡顿快照对比**：数据库运行于独立后台 isolate，大库切换快照对比分片让出帧渲染并配过渡加载动画，保持界面流畅。
 - **内置 `net-rust` 传输层与配额感知同步**：内置 Chrome 密码套件顺序的 `reqwest + rustls` 动态库（`dart:ffi`），无需自建 FastAPI 代理即可使用专家/极速模式；`GetUserProfilesByIds` 低配额或触发 429 时**零等待**切换至 `UsersByScreenNames`，配合 7 天未变动跳过与并行启动初始化大幅提速。
 - **后台定时同步与熟人圈子媒体归档**：支持 `间隔`（最小 15 分钟）、`每天`、`每周`、`每月`、`自定义日期` 5 种周期，通过 Android `AlarmManager` + 无头 `ForegroundService` 实现关闭软件后唤醒刷新（内置电池优化、精确闹钟与国产 ROM 自启动/高耗电引导）；媒体保存新增「**熟人圈子**」（本机多账号关注并集 + 最多 10 个种子账号 7 天缓存）。
 
@@ -58,13 +60,13 @@
 ```text
 ┌─────────────────────────────────────────────┐         dart:ffi (C ABI)         ┌─────────────────────────────────────────┐
 │  Flutter UI (lib/ui/)                       │ ───────────────────────────────► │  net-rust (libautonitor_net.so)         │
-│  • Miuix OS4 Glass / Material 3 Dual Engine │                                  │  • reqwest + rustls (Chrome TLS order)  │
+│  • Material 3 + Monet Dynamic Color         │                                  │  • reqwest + rustls (Chrome TLS order)  │
 │  • X-style Profile, Search & Snapshot Diff  │ ◄─────────────────────────────── │  • Thin LTO, ~2 MB/ABI                  │
 └──────────────────────┬──────────────────────┘                                  └─────────────────────────────────────────┘
                        │
                        ▼
 ┌─────────────────────────────────────────────┐         MethodChannel            ┌─────────────────────────────────────────┐
-│  Sync & Storage (lib/core/, lib/services/)  │ ◄──────────────────────────────► │  Android Native (kotlin/app/autonitor/) │
+│  Sync & Storage (lib/core/, lib/services/)  │ ◄──────────────────────────────► │  Android Native (com/nl8526/autonitor)│
 │  • Drift SQLite + Reverse-Diff History      │                                  │  • AlarmManager + Boot Receiver         │
 │  • Trusted Circle + ScheduledSyncService    │                                  │  • Headless ForegroundService + SAF     │
 └─────────────────────────────────────────────┘                                  └─────────────────────────────────────────┘
@@ -114,7 +116,6 @@ Gradle 任务 `buildRustNet` 会按当前目标 ABI 自动交叉编译 `net-rust
 
 本项目使用了以下开源项目：
 
-- [ChuxinNeko/flutter_miuix](https://github.com/ChuxinNeko/flutter_miuix) / [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix) — HyperOS 风格 Miuix 组件库与液态玻璃效果（Apache-2.0）
 - [simolus3/drift](https://github.com/simolus3/drift) — Flutter 本地 SQLite ORM（MIT）
 - [seanmonstar/reqwest](https://github.com/seanmonstar/reqwest) / [rustls/rustls](https://github.com/rustls/rustls) — 内置 `net-rust` 网络与 TLS 传输层（MIT / Apache-2.0）
 

@@ -17,22 +17,23 @@ class AboutPage extends StatelessWidget {
           children: [
             Center(
               child: Container(
-                width: 120,
-                height: 120,
+                width: 96,
+                height: 96,
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(28),
+                  color: const Color(0xFF1A324C),
+                  borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.1),
-                      blurRadius: 10,
+                      color: Colors.black.withValues(alpha: 0.12),
+                      blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
                   ],
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(28),
-                  child: Image.asset('assets/icon/icon.png', fit: BoxFit.cover),
+                child: Image.asset(
+                  'assets/icon/icon_nobg.png',
+                  fit: BoxFit.contain,
                 ),
               ),
             ),
@@ -85,7 +86,7 @@ class AboutPage extends StatelessWidget {
                     icon: Icons.code_outlined,
                     title: l10n.source_code,
                     subtitle: l10n.view_on_github,
-                    url: 'https://github.com/MtFloveU/autonitor',
+                    url: 'https://github.com/ShintoKosei/autonitor',
                   ),
                   Divider(
                     height: 1,
@@ -98,7 +99,7 @@ class AboutPage extends StatelessWidget {
                     icon: Icons.bug_report_outlined,
                     title: l10n.report_an_issue,
                     subtitle: l10n.feedback_and_suggestions,
-                    url: 'https://github.com/MtFloveU/autonitor/issues/new',
+                    url: 'https://github.com/ShintoKosei/autonitor/issues/new',
                   ),
                   Divider(
                     height: 1,
@@ -119,15 +120,7 @@ class AboutPage extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 48),
-            Text(
-              '© 2026 阿弃喵. All rights reserved.',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colorScheme.outline,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
           ],
         ),
       ),
