@@ -18,6 +18,14 @@ Built with Flutter and an embedded Rust Chrome-fingerprint HTTP transport (`net-
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/preview.jpg" width="100%" alt="Autonitor Screenshots (Home / Categories / Search / About)" />
+</p>
+
+---
+
 ## Key Features
 
 - **Local-only storage & multi-account**: GPL-3.0 licensed, supports WebView & Cookie login with Android Keystore-backed credential storage—no external servers and no telemetry.

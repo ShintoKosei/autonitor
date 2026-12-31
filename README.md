@@ -18,6 +18,14 @@
 
 ---
 
+## 实机预览
+
+<p align="center">
+  <img src="docs/screenshots/preview.jpg" width="100%" alt="Autonitor 实机预览（首页分类 / 变更统计 / 搜索 / 关于页）" />
+</p>
+
+---
+
 ## 核心特性
 
 - **纯本地存储与多账号管理**：基于 GPL-3.0 开源，支持多账号 WebView / Cookie 登录，凭据经 Android Keystore 加密存储，无外部服务器依赖与遥测采集。
