@@ -62,6 +62,7 @@ class AppSettings {
   final HistoryStrategy historyStrategy;
   final int historyLimitN;
   final Map<String, String> customGqlQueryIds;
+  final Map<String, String> apiGqlQueryIds;
   final QueryIdSource gqlQueryIdSource;
 
   AppSettings({
@@ -76,6 +77,7 @@ class AppSettings {
     this.historyStrategy = HistoryStrategy.saveAll,
     this.historyLimitN = 5,
     this.customGqlQueryIds = const {},
+    this.apiGqlQueryIds = const {},
     this.gqlQueryIdSource = QueryIdSource.apiDocument,
     this.theme = ThemeColor.defaultThemeColor,
     this.apiRequestMode = 'dio',
@@ -96,6 +98,7 @@ class AppSettings {
     HistoryStrategy? historyStrategy,
     int? historyLimitN,
     Map<String, String>? customGqlQueryIds,
+    Map<String, String>? apiGqlQueryIds,
     QueryIdSource? gqlQueryIdSource,
     String? apiRequestMode,
     String? remoteFastApiUrl,
@@ -116,6 +119,7 @@ class AppSettings {
       historyStrategy: historyStrategy ?? this.historyStrategy,
       historyLimitN: historyLimitN ?? this.historyLimitN,
       customGqlQueryIds: customGqlQueryIds ?? this.customGqlQueryIds,
+      apiGqlQueryIds: apiGqlQueryIds ?? this.apiGqlQueryIds,
       gqlQueryIdSource: gqlQueryIdSource ?? this.gqlQueryIdSource,
       apiRequestMode: apiRequestMode ?? this.apiRequestMode,
       remoteFastApiUrl: remoteFastApiUrl ?? this.remoteFastApiUrl,
@@ -137,6 +141,7 @@ class AppSettings {
     'historyStrategy': historyStrategy.toString().split('.').last,
     'historyLimitN': historyLimitN,
     'customGqlQueryIds': customGqlQueryIds,
+    'apiGqlQueryIds': apiGqlQueryIds,
     'gqlQueryIdSource': gqlQueryIdSource.name,
     'apiRequestMode': apiRequestMode,
     'remoteFastApiUrl': remoteFastApiUrl,
@@ -149,11 +154,23 @@ class AppSettings {
     final languageCode = json['languageCode'] as String?;
     final countryCode = json['countryCode'] as String?;
 
-    final Map<String, dynamic>? rawPaths =
-        json['customGqlQueryIds'] as Map<String, dynamic>?;
-    final Map<String, String> parsedPaths = rawPaths != null
-        ? rawPaths.map((k, v) => MapEntry(k, v.toString()))
-        : defaultSettings.customGqlQueryIds;
+    Map<String, String> queryIds(String key) =>
+        (json[key] as Map<String, dynamic>?)?.map(
+          (name, value) => MapEntry(name, value.toString()),
+        ) ??
+        const {};
+    final source = (json['gqlQueryIdSource'] as String?).toEnum(
+      QueryIdSource.values,
+      defaultSettings.gqlQueryIdSource,
+    );
+    final customIds = queryIds('customGqlQueryIds');
+    // Older settings and backups used one map for both sources. Only reuse
+    // those entries as a document cache if the document was active.
+    final apiIds =
+        !json.containsKey('apiGqlQueryIds') &&
+            source == QueryIdSource.apiDocument
+        ? Map<String, String>.of(customIds)
+        : queryIds('apiGqlQueryIds');
 
     return AppSettings(
       locale: languageCode != null ? Locale(languageCode, countryCode) : null,
@@ -196,11 +213,9 @@ class AppSettings {
       ),
       historyLimitN:
           json['historyLimitN'] as int? ?? defaultSettings.historyLimitN,
-      customGqlQueryIds: parsedPaths,
-      gqlQueryIdSource: (json['gqlQueryIdSource'] as String?).toEnum(
-        QueryIdSource.values,
-        defaultSettings.gqlQueryIdSource,
-      ),
+      customGqlQueryIds: customIds,
+      apiGqlQueryIds: apiIds,
+      gqlQueryIdSource: source,
       apiRequestMode:
           json['apiRequestMode'] as String? ?? defaultSettings.apiRequestMode,
       remoteFastApiUrl:

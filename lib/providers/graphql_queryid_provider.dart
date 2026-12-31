@@ -78,66 +78,32 @@ class GqlQueryIdNotifier extends StateNotifier<GqlQueryIdState> {
 
   GqlQueryIdNotifier(this._ref, this._graphQLApiService)
     : super(GqlQueryIdState()) {
-    // 1. 监听 SettingsProvider，以获取最新的 Custom QueryIds 和 Source
-    _ref.listen<AsyncValue<AppSettings>>(settingsProvider, (previous, next) {
-      if (next.hasValue) {
-        final settings = next.value!;
-        final newCustomQueryIds = _ensureAllQueryIdsExist(
-          settings.customGqlQueryIds,
-        );
-        final existingOpsByName = {
+    _ref.listen<AsyncValue<AppSettings>>(settingsProvider, (_, next) {
+      final settings = next.valueOrNull;
+      if (settings == null) return;
+      final operations = _convertPersistedQueryIdsToOperations(
+        _ensureAllQueryIdsExist(settings.apiGqlQueryIds),
+        existingOpsByName: {
           for (final op in state.apiOperations) op.operationName: op,
-        };
-        final List<GraphQLOperation> persistedApiOps =
-            _convertPersistedQueryIdsToOperations(
-              newCustomQueryIds,
-              existingOpsByName: existingOpsByName,
-            );
-        // 从 Settings 中读取 source
-        state = state.copyWith(
-          customQueryIds: newCustomQueryIds,
-          source: settings.gqlQueryIdSource,
-          apiOperations: persistedApiOps,
-          isApiDataLoaded: persistedApiOps.length == _targetOperations.length,
-        );
-      }
-    });
-
-    // 2. 初始加载本地状态 (不自动获取 API)
-    _initialLoadLocalState();
+        },
+      );
+      state = state.copyWith(
+        customQueryIds: _ensureAllQueryIdsExist(settings.customGqlQueryIds),
+        source: settings.gqlQueryIdSource,
+        apiOperations: operations,
+        isApiDataLoaded: operations.length == _targetOperations.length,
+        selectedOperationName:
+            state.selectedOperationName ?? _targetOperations.first,
+      );
+    }, fireImmediately: true);
   }
 
-  // (新) 仅加载本地状态，不自动获取 API 数据
-  Future<void> _initialLoadLocalState() async {
-    // 确保 Settings 已加载
-    final settingsAsync = _ref.read(settingsProvider);
-    if (!settingsAsync.hasValue) {
-      // 如果还没有值，直接返回或抛出异常
-      return;
-    }
-    final currentSettings = settingsAsync.value!;
+  Map<String, String> get defaultQueryIds => _getDefaultQueryIds();
 
-    final customQueryIds = _ensureAllQueryIdsExist(
-      currentSettings.customGqlQueryIds,
-    );
-
-    // 默认选择第一个 Operation Name
-    final firstOpName = _targetOperations.first;
-
-    // 需要定义 persistedApiOps
-    final persistedApiOps = _convertPersistedQueryIdsToOperations(
-      customQueryIds,
-    );
-
-    state = state.copyWith(
-      customQueryIds: customQueryIds,
-      isLoading: false,
-      selectedOperationName: firstOpName,
-      source: currentSettings.gqlQueryIdSource,
-      apiOperations: persistedApiOps,
-      isApiDataLoaded: persistedApiOps.length == _targetOperations.length,
-    );
-  }
+  Map<String, String> get apiQueryIds => {
+    ...defaultQueryIds,
+    for (final op in state.apiOperations) op.operationName: op.queryId,
+  };
 
   List<GraphQLOperation> _convertPersistedQueryIdsToOperations(
     Map<String, String> paths, {
@@ -187,6 +153,38 @@ class GqlQueryIdNotifier extends StateNotifier<GqlQueryIdState> {
     'eDqlbOS46zda8jDT8dEQ_Q': '28TzLNUpOoduwH1w8n3vlw', // Following
   };
 
+  static bool isValidQueryId(String id) =>
+      RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(id);
+
+  Future<void> _refreshDocument({Duration? timeout}) async {
+    // Expire the fetch before any writes so a late response cannot replace
+    // IDs saved after a failed refresh.
+    final request = _graphQLApiService.fetchAndParseOperations();
+    final operations = await (timeout == null
+        ? request
+        : request.timeout(timeout));
+    final byName = {
+      for (final op in operations)
+        if (_targetOperations.contains(op.operationName) &&
+            isValidQueryId(op.queryId))
+          op.operationName: op,
+    };
+    if (byName.isEmpty) throw const FormatException('No supported operations');
+    final ids = _ensureAllQueryIdsExist({
+      for (final op in byName.values) op.operationName: op.queryId,
+    });
+    await _ref.read(settingsProvider.notifier).updateApiGqlQueryIds(ids);
+    state = state.copyWith(
+      apiOperations: _convertPersistedQueryIdsToOperations(
+        ids,
+        existingOpsByName: byName,
+      ),
+      isLoading: false,
+      isApiDataLoaded: true,
+    );
+    _lastSilentRefreshAt = DateTime.now();
+  }
+
   // 用户点击 Refresh 按钮时调用
   Future<void> loadApiData(BuildContext context) async {
     state = state.copyWith(isLoading: true, error: null);
@@ -195,21 +193,7 @@ class GqlQueryIdNotifier extends StateNotifier<GqlQueryIdState> {
     final theme = Theme.of(context);
 
     try {
-      final operations = await _graphQLApiService.fetchAndParseOperations();
-      final Map<String, String> newApiQueryIds = _ensureAllQueryIdsExist({
-        for (var op in operations) op.operationName: op.queryId,
-      });
-      await _ref
-          .read(settingsProvider.notifier)
-          .updateCustomGqlQueryIds(newApiQueryIds);
-
-      state = state.copyWith(
-        apiOperations: operations,
-        customQueryIds: newApiQueryIds,
-        isLoading: false,
-        error: null,
-        isApiDataLoaded: true, // 成功加载
-      );
+      await _refreshDocument();
     } catch (e, s) {
       logger.e(
         "User refresh of GraphQL API paths failed: $e",
@@ -312,10 +296,14 @@ class GqlQueryIdNotifier extends StateNotifier<GqlQueryIdState> {
   static const _silentRefreshTtl = Duration(hours: 6);
 
   /// Silently refreshes GraphQL operations (QueryIds + feature metadata) from
-  /// the TIAD API document when [QueryIdSource.apiDocument] is active.
+  /// the TIAD API document. Explicit refreshes bypass the source and TTL
+  /// checks without changing the selected source.
   /// Failures are logged without clearing cached/default QueryIds.
-  Future<bool> refreshApiDataSilently({bool force = false}) async {
-    if (state.source != QueryIdSource.apiDocument) {
+  Future<bool> refreshApiDataSilently({
+    bool force = false,
+    Duration? timeout,
+  }) async {
+    if (!force && state.source != QueryIdSource.apiDocument) {
       return false;
     }
     final last = _lastSilentRefreshAt;
@@ -326,25 +314,7 @@ class GqlQueryIdNotifier extends StateNotifier<GqlQueryIdState> {
       return true;
     }
     try {
-      final operations = await _graphQLApiService.fetchAndParseOperations();
-      if (operations.isEmpty) {
-        return false;
-      }
-      final Map<String, String> newApiQueryIds = _ensureAllQueryIdsExist({
-        for (var op in operations) op.operationName: op.queryId,
-      });
-      await _ref
-          .read(settingsProvider.notifier)
-          .updateCustomGqlQueryIds(newApiQueryIds);
-
-      _lastSilentRefreshAt = DateTime.now();
-      state = state.copyWith(
-        apiOperations: operations,
-        customQueryIds: newApiQueryIds,
-        isLoading: false,
-        error: null,
-        isApiDataLoaded: true,
-      );
+      await _refreshDocument(timeout: timeout);
       return true;
     } catch (e, s) {
       logger.w(
