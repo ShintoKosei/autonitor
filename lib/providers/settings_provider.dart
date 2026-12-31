@@ -86,16 +86,10 @@ class SettingsNotifier extends StateNotifier<AsyncValue<AppSettings>> {
     await _settingsService.saveSettings(newState);
   }
 
-  // (新) 用于更新所有路径 (例如：API 刷新成功时)
-  Future<void> updateCustomGqlQueryIds(Map<String, String> newQueryIds) async {
-    final currentState = state;
-    if (currentState is! AsyncData<AppSettings>) return;
-
-    final currentSettings = currentState.value;
-    // 直接用新路径覆盖旧路径（因为这是 API 成功获取的结果）
-    final newState = currentSettings.copyWith(customGqlQueryIds: newQueryIds);
-    state = AsyncValue.data(newState);
-    await _settingsService.saveSettings(newState);
+  Future<void> updateApiGqlQueryIds(Map<String, String> queryIds) async {
+    final updated = state.requireValue.copyWith(apiGqlQueryIds: queryIds);
+    state = AsyncValue.data(updated);
+    await _settingsService.saveSettings(updated);
   }
 
   // In: class SettingsNotifier ...

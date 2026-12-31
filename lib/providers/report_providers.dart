@@ -150,12 +150,10 @@ final cacheProvider = FutureProvider.autoDispose<CacheData?>((ref) async {
   }
 });
 
-// [修改] 定义每页大小
-const int _kUserListPageSize = 20;
-
-// [新增] 分页状态类
+/// Both the Flutter list and the native bridge use this paging contract.
 @immutable
 class UserPagedListState {
+  static const defaultPageSize = 20;
   final List<TwitterUser> users;
   final int totalCount;
   final int currentPage; // 1-based
@@ -165,7 +163,7 @@ class UserPagedListState {
     this.users = const [],
     this.totalCount = 0,
     this.currentPage = 1,
-    this.pageSize = _kUserListPageSize,
+    this.pageSize = defaultPageSize,
   });
 
   int get totalPages => (totalCount / pageSize).ceil();
@@ -201,7 +199,7 @@ class UserListNotifier
 
   Future<UserPagedListState> _fetchPage(int page) async {
     final repository = ref.read(analysisReportRepositoryProvider);
-    final offset = (page - 1) * _kUserListPageSize;
+    final offset = (page - 1) * UserPagedListState.defaultPageSize;
 
     // 并行获取总数和当页数据
     final results = await Future.wait([
@@ -209,7 +207,7 @@ class UserListNotifier
       repository.getUsersForCategory(
         _param.ownerId,
         _param.categoryKey,
-        limit: _kUserListPageSize,
+        limit: UserPagedListState.defaultPageSize,
         offset: offset,
       ),
     ]);
@@ -221,7 +219,7 @@ class UserListNotifier
       users: users,
       totalCount: totalCount,
       currentPage: page,
-      pageSize: _kUserListPageSize,
+      pageSize: UserPagedListState.defaultPageSize,
     );
   }
 

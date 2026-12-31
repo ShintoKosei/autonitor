@@ -9,6 +9,20 @@ class SearchRepository {
 
   SearchRepository(this._database);
 
+  /// Never use a global account lookup for another owner's contact.
+  Future<TwitterUser?> findUserById(String ownerId, String userId) async {
+    if (userId == ownerId) {
+      final owner = await (_database.select(_database.loggedAccounts)
+            ..where((t) => t.id.equals(ownerId)))
+          .getSingleOrNull();
+      return owner == null ? null : _toTwitterUserFromAccount(owner);
+    }
+    final row = await (_database.select(_database.followUsers)
+          ..where((t) => t.ownerId.equals(ownerId) & t.userId.equals(userId)))
+        .getSingleOrNull();
+    return row == null ? null : userFromRow(row);
+  }
+
   /// Finds one locally stored relationship by screen name for an owner.
   Future<TwitterUser?> findUserByScreenName(
     String ownerId,
@@ -36,7 +50,7 @@ class SearchRepository {
           ))
         .getSingleOrNull();
 
-    if (match != null) return _toTwitterUser(match);
+    if (match != null) return userFromRow(match);
 
     // 当前用户名没命中：按曾用名找回改名后的原账号。
     final former = await (_database.select(_database.screenNameHistory)
@@ -49,13 +63,7 @@ class SearchRepository {
           ..limit(1))
         .getSingleOrNull();
     if (former == null) return null;
-    final renamed = await (_database.select(_database.followUsers)
-          ..where(
-            (t) =>
-                t.ownerId.equals(ownerId) & t.userId.equals(former.userId),
-          ))
-        .getSingleOrNull();
-    return renamed == null ? null : _toTwitterUser(renamed);
+    return findUserById(ownerId, former.userId);
   }
 
   /// 该用户曾经用过的用户名（新到旧，去重）。
@@ -74,6 +82,32 @@ class SearchRepository {
     ];
   }
 
+  /// Restore only relationships still present in the current owner's snapshot.
+  Future<List<TwitterUser>> recentPeople(
+    String ownerId,
+    List<String> ids,
+  ) async {
+    if (ids.isEmpty) return [];
+    final rows = await (_database.select(
+      _database.followUsers,
+    )..where((t) => t.ownerId.equals(ownerId) & t.userId.isIn(ids))).get();
+    final byId = {for (final row in rows) row.userId: row};
+    return [
+      for (final id in ids.toSet())
+        if (byId[id] case final row?) userFromRow(row),
+    ];
+  }
+
+  // Use only fixed model keys here. Search terms always remain bound parameters.
+  // Matching a substring of serialized JSON also matches values in later fields.
+  Expression<String> _attribute(
+    String key, {
+    String fallback = '',
+  }) => CustomExpression<String>(
+    "COALESCE(CASE WHEN json_valid(latest_raw_json) THEN "
+    "CAST(json_extract(latest_raw_json, '\$.$key') AS TEXT) END, '$fallback')",
+  );
+
   /// Search users with complex filters down-pushed to SQL
   Future<List<TwitterUser>> searchUsersInContext(
     String ownerId,
@@ -90,7 +124,7 @@ class SearchRepository {
 
         // 2. Dynamic Field Search (Group OR)
         if (cleanQuery.isNotEmpty) {
-          // [修复] 如果未选任何字段，默认搜索所有字段 (Empty Set -> All Fields)
+          // Keep the original fallback for callers that explicitly clear all fields.
           final Set<SearchField> effectiveFields = param.searchFields.isEmpty
               ? {SearchField.screenName, SearchField.name, SearchField.bio}
               : param.searchFields;
@@ -106,14 +140,15 @@ class SearchRepository {
               t.screenName.lower().contains(cleanQuery.toLowerCase()),
             );
             // 曾用名也算命中，这样搜旧用户名能找到改名后的账号。
-            final formerNames = _database.selectOnly(_database.screenNameHistory)
-              ..addColumns([_database.screenNameHistory.userId])
-              ..where(
-                _database.screenNameHistory.ownerId.equals(ownerId) &
-                    _database.screenNameHistory.screenName.lower().contains(
-                      cleanQuery.toLowerCase(),
-                    ),
-              );
+            final formerNames =
+                _database.selectOnly(_database.screenNameHistory)
+                  ..addColumns([_database.screenNameHistory.userId])
+                  ..where(
+                    _database.screenNameHistory.ownerId.equals(ownerId) &
+                        _database.screenNameHistory.screenName.lower().contains(
+                          cleanQuery.toLowerCase(),
+                        ),
+                  );
             fieldExpressions.add(t.userId.isInQuery(formerNames));
           }
           if (effectiveFields.contains(SearchField.name)) {
@@ -126,17 +161,14 @@ class SearchRepository {
               t.bio.lower().contains(cleanQuery.toLowerCase()),
             );
           }
-          if (effectiveFields.contains(SearchField.location)) {
-            final clean = cleanQuery.toLowerCase();
-            fieldExpressions.add(
-              t.latestRawJson.lower().like('%"location":"%$clean%"%'),
-            );
-          }
-          if (effectiveFields.contains(SearchField.link)) {
-            final clean = cleanQuery.toLowerCase();
-            fieldExpressions.add(
-              t.latestRawJson.lower().like('%"link":"%$clean%"%'),
-            );
+          for (final field in [SearchField.location, SearchField.link]) {
+            if (effectiveFields.contains(field)) {
+              fieldExpressions.add(
+                _attribute(
+                  field.name,
+                ).lower().contains(cleanQuery.toLowerCase()),
+              );
+            }
           }
 
           // 将所有字段条件用 OR 连接
@@ -161,60 +193,38 @@ class SearchRepository {
               t.isFollowing.equals(param.isFollowing == FilterState.yes);
         }
 
-        // 4. JSON Attribute Filters (LIKE Mocking)
-
-        // Verified
-        if (param.isVerified != FilterState.all) {
-          final bool target = param.isVerified == FilterState.yes;
-          predicate =
-              predicate & t.latestRawJson.like('%"is_verified":$target%');
+        for (final entry in {
+          'is_verified': param.isVerified,
+          'is_protected': param.isProtected,
+        }.entries) {
+          if (entry.value != FilterState.all) {
+            predicate =
+                predicate &
+                _attribute(
+                  entry.key,
+                ).equals(entry.value == FilterState.yes ? '1' : '0');
+          }
         }
 
-        // Protected
-        if (param.isProtected != FilterState.all) {
-          final bool target = param.isProtected == FilterState.yes;
-          // Note: JSON key might be "protected" or "is_protected" depending on API/Model
-          // Using both checks via OR if schema is uncertain, or assume standard 'protected'
-          // Based on Account model, it maps 'protected'.
+        if (param.statuses.isNotEmpty &&
+            param.statuses.length != AccountStatus.values.length) {
+          final status = _attribute('status', fallback: 'normal');
+          final restricted = _attribute(
+            'kept_ids_status',
+          ).equals('temporarily_restricted');
           predicate =
-              predicate & t.latestRawJson.like('%"is_protected":$target%');
-        }
-
-        // 5. Status Filters
-        // ... (inside searchUsersInContext)
-
-        // 5. Status Filters
-        if (param.statuses.isNotEmpty) {
-          final List<Expression<bool>> statusExprs = [];
-
-          for (final s in param.statuses) {
-            if (s == AccountStatus.normal) {
-              // [修复 1] Normal 用户可能是 "status":"normal" 也可能是 "status":null
-              // 务必同时匹配这两种情况
-              statusExprs.add(t.latestRawJson.like('%"status":"normal"%'));
-              statusExprs.add(t.latestRawJson.like('%"status":null%'));
-            } else if (s == AccountStatus.temporarilyRestricted) {
-              // [修复 2] 暂时受限存储在 'kept_ids_status' 字段，而非 'status'
-              statusExprs.add(
-                t.latestRawJson.like(
-                  '%"kept_ids_status":"temporarily_restricted"%',
-                ),
-              );
-              statusExprs.add(
-                t.latestRawJson.like('%"status":"temporarily_restricted"%'),
-              );
-            } else {
-              // Suspended / Deactivated 正常存储在 'status' 字段
-              // 枚举名转字符串: AccountStatus.suspended -> "suspended"
-              final statusStr = s.name;
-              statusExprs.add(t.latestRawJson.like('%"status":"$statusStr"%'));
-            }
-          }
-
-          // 将所有状态条件用 OR 连接 (只要满足其中一种状态即可)
-          if (statusExprs.isNotEmpty) {
-            predicate = predicate & statusExprs.reduce((a, b) => a | b);
-          }
+              predicate &
+              param.statuses
+                  .map(
+                    (value) => switch (value) {
+                      AccountStatus.normal =>
+                        status.equals('normal') & restricted.not(),
+                      AccountStatus.temporarilyRestricted =>
+                        restricted | status.equals('temporarily_restricted'),
+                      _ => status.equals(value.name),
+                    },
+                  )
+                  .reduce((a, b) => a | b);
         }
 
         return predicate;
@@ -233,16 +243,29 @@ class SearchRepository {
 
     final List<TwitterUser> users = [];
     for (final match in results) {
-      users.add(_toTwitterUser(match));
+      users.add(userFromRow(match));
     }
 
     return users;
   }
 
-  TwitterUser _toTwitterUser(FollowUser match) {
+  TwitterUser _storedUser(String id, String rawJson) {
+    final data = jsonDecode(rawJson) as Map<String, dynamic>;
+    // An old import may omit rest_id or encode it as a number. The scoped
+    // database key is authoritative before parsing any optional fields.
+    data['rest_id'] = id;
+    for (final key in ['birthdate_year', 'birthdate_month', 'birthdate_day']) {
+      if (data[key] is int) data[key] = data[key].toString();
+    }
+    return TwitterUser.fromJson(data);
+  }
+
+  TwitterUser userFromRow(FollowUser match) {
     if (match.latestRawJson != null) {
       try {
-        return TwitterUser.fromJson(jsonDecode(match.latestRawJson!)).copyWith(
+        return _storedUser(match.userId, match.latestRawJson!).copyWith(
+          isFollower: match.isFollower,
+          isFollowing: match.isFollowing,
           avatarLocalPath: match.avatarLocalPath,
           bannerLocalPath: match.bannerLocalPath,
         );
@@ -257,6 +280,7 @@ class SearchRepository {
       name: match.name,
       avatarUrl: match.avatarUrl,
       avatarLocalPath: match.avatarLocalPath,
+      bannerUrl: match.bannerUrl,
       bannerLocalPath: match.bannerLocalPath,
       bio: match.bio,
       isFollower: match.isFollower,
@@ -268,9 +292,7 @@ class SearchRepository {
   TwitterUser _toTwitterUserFromAccount(LoggedAccount account) {
     if (account.latestRawJson != null) {
       try {
-        return TwitterUser.fromJson(
-          jsonDecode(account.latestRawJson!),
-        ).copyWith(
+        return _storedUser(account.id, account.latestRawJson!).copyWith(
           avatarLocalPath: account.avatarLocalPath,
           bannerLocalPath: account.bannerLocalPath,
         );

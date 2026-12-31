@@ -80,17 +80,20 @@ void main() {
     service.debugStartRun();
   });
 
-  test('the gate holds workers in the background and releases on resume', () async {
-    expect(await passes(service.debugCheckPoint()), isTrue);
+  test(
+    'the gate holds workers in the background and releases on resume',
+    () async {
+      expect(await passes(service.debugCheckPoint()), isTrue);
 
-    background();
-    final worker = service.debugCheckPoint();
-    expect(await passes(worker), isFalse);
-    expect(status(), AnalysisStatus.running); // the UI shows no user pause
+      background();
+      final worker = service.debugCheckPoint();
+      expect(await passes(worker), isFalse);
+      expect(status(), AnalysisStatus.running); // the UI shows no user pause
 
-    foreground();
-    expect(await passes(worker), isTrue);
-  });
+      foreground();
+      expect(await passes(worker), isTrue);
+    },
+  );
 
   test('brief interruptions do not close the gate', () async {
     service.didChangeAppLifecycleState(AppLifecycleState.inactive);
@@ -129,7 +132,10 @@ void main() {
     final workers = [service.debugCheckPoint(), service.debugCheckPoint()];
     final expectations = [
       for (final worker in workers)
-        expectLater(worker, throwsA(predicate((e) => '$e'.contains('User stopped')))),
+        expectLater(
+          worker,
+          throwsA(predicate((e) => '$e'.contains('User stopped'))),
+        ),
     ];
     await pumpEventQueue();
 
@@ -158,6 +164,19 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 1100));
   });
 
+  test('a shorter overlapping wait cannot clear the later countdown', () async {
+    final late = DateTime.now().add(const Duration(seconds: 2));
+    final longer = service.debugWaitForRateLimit(late);
+    await service.debugWaitForRateLimit(DateTime.now());
+    expect(container.read(analysisServiceProvider).rateLimitResetAt, late);
+    background();
+    expect(session.scheduledReset, late);
+    foreground();
+    service.stopAnalysis();
+    await expectLater(longer, throwsException);
+    expect(container.read(analysisServiceProvider).rateLimitResetAt, isNull);
+  });
+
   test('a 429 that arrives after backgrounding also schedules one', () async {
     background();
     expect(session.scheduledReset, isNull);
@@ -170,16 +189,19 @@ void main() {
     await pumpEventQueue();
   });
 
-  test('a wait whose reset passed while suspended ends right after resume', () async {
-    final wait = service.debugWaitForRateLimit(
-      DateTime.now().add(const Duration(milliseconds: 50)),
-    );
-    background();
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(await passes(wait), isFalse);
-    foreground();
-    expect(await passes(wait), isTrue);
-  });
+  test(
+    'a wait whose reset passed while suspended ends right after resume',
+    () async {
+      final wait = service.debugWaitForRateLimit(
+        DateTime.now().add(const Duration(milliseconds: 50)),
+      );
+      background();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(await passes(wait), isFalse);
+      foreground();
+      expect(await passes(wait), isTrue);
+    },
+  );
 
   test('ending the run resets everything', () async {
     background();

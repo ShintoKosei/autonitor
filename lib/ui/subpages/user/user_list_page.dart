@@ -486,7 +486,7 @@ class _UserListPageState extends ConsumerState<UserListPage> {
                 // 2. 只有动画完成后，才开始 watch 数据
                 final AsyncValue<UserPagedListState> pagedListAsync;
                 if (widget.overrideUsers != null) {
-                  const pageSize = 20;
+                  const pageSize = UserPagedListState.defaultPageSize;
                   final allUsers = widget.overrideUsers!;
                   final start = (_overridePage - 1) * pageSize;
                   final pageUsers = start >= allUsers.length

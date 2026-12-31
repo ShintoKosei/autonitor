@@ -301,6 +301,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recovered => '回归';
 
   @override
+  String get account_load_failed => '无法加载账号。';
+
+  @override
+  String get account_delete_failed => '删除账号失败。';
+
+  @override
+  String get restore_reload_failed => '数据库已恢复，请在账号页重试加载账号。';
+
+  @override
   String get failed_to_load_user_list => '加载用户列表失败呜呜';
 
   @override
@@ -1548,6 +1557,15 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get recovered => '回歸';
+
+  @override
+  String get account_load_failed => '無法載入帳號。';
+
+  @override
+  String get account_delete_failed => '刪除帳號失敗。';
+
+  @override
+  String get restore_reload_failed => '資料庫已還原，請在帳號頁重新載入帳號。';
 
   @override
   String get failed_to_load_user_list => '載入用戶列表失敗';

@@ -132,14 +132,14 @@ class ProfileHistoryPagedState {
   });
 }
 
+const int profileHistoryPageSize = 20;
+
 class ProfileHistoryNotifier
     extends
         AutoDisposeFamilyAsyncNotifier<
           ProfileHistoryPagedState,
           ProfileHistoryParams
         > {
-  static const int _pageSize = 20;
-
   @override
   Future<ProfileHistoryPagedState> build(ProfileHistoryParams arg) async {
     return _fetchPage(1);
@@ -157,11 +157,11 @@ class ProfileHistoryNotifier
       arg.userId,
       settings,
       page: page,
-      pageSize: _pageSize,
+      pageSize: profileHistoryPageSize,
     );
 
     // 计算总页数
-    final totalPages = (result.totalCount / _pageSize).ceil();
+    final totalPages = (result.totalCount / profileHistoryPageSize).ceil();
     final safeTotalPages = totalPages < 1 ? 1 : totalPages;
 
     return ProfileHistoryPagedState(

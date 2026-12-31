@@ -16,8 +16,13 @@ class RefreshResult {
 class ActiveAccountState {
   final Account? account;
   final bool isInitialized;
+  final bool loadFailed;
 
-  const ActiveAccountState({this.account, this.isInitialized = false});
+  const ActiveAccountState({
+    this.account,
+    this.isInitialized = false,
+    this.loadFailed = false,
+  });
 
   ActiveAccountState copyWith({
     Account? account,
@@ -27,6 +32,7 @@ class ActiveAccountState {
     return ActiveAccountState(
       account: clearAccount ? null : (account ?? this.account),
       isInitialized: isInitialized ?? this.isInitialized,
+      loadFailed: loadFailed,
     );
   }
 }
@@ -76,20 +82,35 @@ class ActiveAccountNotifier extends StateNotifier<ActiveAccountState> {
 
   void _resetToFirst(List<Account> accounts) {
     final first = accounts.isNotEmpty ? accounts.first : null;
-    state = state.copyWith(account: first, isInitialized: true);
-    if (first != null) {
-      _storageService.saveActiveAccountId(first.id);
-    }
+    setActive(first);
+  }
+
+  String? get _selectedId => state.account?.id;
+  bool get _loadFailed => state.loadFailed;
+
+  void _awaitAccounts({bool failed = false}) {
+    if (failed && state.isInitialized) return;
+    state = ActiveAccountState(loadFailed: failed);
+  }
+
+  void _publish(Account? account) {
+    state = ActiveAccountState(account: account, isInitialized: true);
   }
 
   Future<void> setActive(Account? account) async {
-    state = state.copyWith(account: account, isInitialized: true);
-    if (account != null) {
-      await _storageService.saveActiveAccountId(account.id);
-    } else {
-      await _storageService.deleteActiveAccountId();
-    }
+    _publish(account);
+    await _persist(account);
   }
+
+  // A default selection made by the list listener may still be writing when
+  // the user switches accounts or restores a database. Keep writes in order.
+  final _selectionWrites = Lock();
+
+  Future<void> _persist(Account? account) => _selectionWrites.run(
+    () => account == null
+        ? _storageService.deleteActiveAccountId()
+        : _storageService.saveActiveAccountId(account.id),
+  );
 
   /// 当账号列表发生变化（如删除账号）时同步更新
   void updateFromList(List<Account> newList) {
@@ -140,65 +161,118 @@ class AccountsNotifier extends StateNotifier<List<Account>> {
   AccountsNotifier(this._ref) : super([]) {
     _storageService = _ref.read(secureStorageServiceProvider);
     _accountRepository = _ref.read(accountRepositoryProvider);
-    loadAccounts();
+    _loadAccounts();
   }
 
-  Future<void> loadAccounts() async {
-    List<Account> loadedAccounts = [];
-    String? storedActiveId;
+  int _loadVersion = 0;
+  bool _needsRestoreReload = false;
+  String? _preferredOwner;
+  bool get needsRestoreReload => _needsRestoreReload;
 
-    try {
-      loadedAccounts = await _accountRepository.getAllAccounts();
-      storedActiveId = await _storageService.readActiveAccountId();
-    } catch (e) {
-      logger.e("AccountsNotifier: Error loading accounts: $e");
+  Future<void> loadAccounts() {
+    final selection = _ref.read(activeAccountStateProvider.notifier);
+    if (selection._loadFailed) {
+      selection._awaitAccounts();
+    } else if (_needsRestoreReload) {
+      // A refresh finishing during a restore must not supersede it.
+      return Future.value();
     }
-
-    state = loadedAccounts;
-
-    // 调用初始化逻辑
-    _ref
-        .read(activeAccountStateProvider.notifier)
-        .initializeState(loadedAccounts, storedActiveId);
+    return _loadAccounts();
   }
 
-  Future<void> addAccount(String cookie) async {
+  Future<void> _loadAccounts({bool reportRestoreError = false}) async {
+    final version = ++_loadVersion;
     try {
-      await _accountRepository.addAccount(cookie);
-      await loadAccounts();
-    } catch (e) {
-      rethrow;
+      final loaded = await _accountRepository.getAllAccounts();
+      if (!mounted || version != _loadVersion) return;
+      final selection = _ref.read(activeAccountStateProvider.notifier);
+      if (_needsRestoreReload) {
+        final next =
+            loaded.where((a) => a.id == _preferredOwner).firstOrNull ??
+            loaded.firstOrNull;
+        await selection._persist(next);
+        final saved = await _storageService.readActiveAccountId();
+        if (!mounted || version != _loadVersion) return;
+        if (saved != next?.id) {
+          throw StateError('Restored account selection was not saved');
+        }
+        selection._publish(next);
+        _preferredOwner = null;
+        _needsRestoreReload = false;
+      } else {
+        final storedId = await _storageService.readActiveAccountId();
+        if (!mounted || version != _loadVersion) return;
+        selection.initializeState(loaded, storedId);
+      }
+      state = loaded;
+    } catch (_) {
+      if (!mounted || version != _loadVersion) return;
+      logger.e("AccountsNotifier: Error loading accounts");
+      // A refresh can keep the existing list. An initial or post-restore
+      // failure must not look like a successful load of an empty database.
+      _ref
+          .read(activeAccountStateProvider.notifier)
+          ._awaitAccounts(failed: true);
+      if (reportRestoreError) rethrow;
     }
+  }
+
+  Future<void> addAccount(String cookie, {Duration? profileTimeout}) async {
+    if (_needsRestoreReload) await reloadAccountsAfterRestore();
+    final account = await _accountRepository.addAccount(
+      cookie,
+      profileTimeout: profileTimeout,
+    );
+    // The repository already verified this credential and committed the row.
+    // Don't re-read every account after a successful add.
+    _loadVersion++;
+    final updated = [...state];
+    final index = updated.indexWhere((a) => a.id == account.id);
+    if (index < 0) {
+      updated.add(account);
+    } else {
+      updated[index] = account;
+    }
+    state = updated;
   }
 
   Future<void> updateAccountCookie(String id, String cookie) async {
     if (cookie.trim().isEmpty) {
       throw ArgumentError.value(cookie, 'cookie', 'Cookie cannot be empty.');
     }
-    await _accountRepository.updateAccountCookie(id, cookie.trim());
-    await loadAccounts();
+    final header = cookie.trim();
+    await _accountRepository.updateAccountCookie(id, header);
+    _loadVersion++;
+    state = [
+      for (final account in state)
+        if (account.id == id) account.copyWith(cookie: header) else account,
+    ];
   }
 
-  /// Reloads restored account profiles while preserving credentials already
-  /// stored on this device. Backups never include cookies, so an existing
-  /// cookie is the only valid credential for a restored account.
-  Future<void> reloadAccountsAfterRestore() async {
-    await _storageService.deleteActiveAccountId();
-    await loadAccounts();
+  /// The database has already been replaced. Never fall back to a previous
+  /// database's accounts, even if an older load finishes after this one.
+  Future<void> reloadAccountsAfterRestore() {
+    final selection = _ref.read(activeAccountStateProvider.notifier);
+    if (!_needsRestoreReload) {
+      _preferredOwner = selection._selectedId;
+    }
+    _needsRestoreReload = true;
+    selection._awaitAccounts();
+    state = const [];
+    return _loadAccounts(reportRestoreError: true);
   }
 
   Future<void> removeAccount(String id) async {
-    try {
-      await _accountRepository.removeAccount(id);
-      await loadAccounts();
-    } catch (e) {
-      rethrow;
-    }
+    await _accountRepository.removeAccount(id);
+    _loadVersion++;
+    state = state.where((account) => account.id != id).toList();
   }
 
   Future<List<RefreshResult>> refreshAllAccountProfiles(
-    List<Account> accounts,
-  ) async {
+    List<Account> accounts, {
+    Duration? profileTimeout,
+  }) async {
+    final elapsed = Stopwatch()..start();
     final semaphore = Semaphore(5);
     final group = FutureGroup<RefreshResult>();
     for (final account in accounts) {
@@ -206,13 +280,23 @@ class AccountsNotifier extends StateNotifier<List<Account>> {
         Future(() async {
           await semaphore.acquire();
           try {
-            await _accountRepository.refreshAccountProfile(account);
+            // All batches share one deadline, including time in the queue.
+            final remaining = profileTimeout == null
+                ? null
+                : profileTimeout - elapsed.elapsed;
+            if (remaining != null && remaining <= Duration.zero) {
+              return RefreshResult(accountId: account.id, success: false);
+            }
+            await _accountRepository.refreshAccountProfile(
+              account,
+              profileTimeout: remaining,
+            );
             return RefreshResult(accountId: account.id, success: true);
           } catch (e) {
             return RefreshResult(
               accountId: account.id,
               success: false,
-              error: e.toString(),
+              error: profileTimeout == null ? e.toString() : null,
             );
           } finally {
             semaphore.release();

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:convert';
 
+import '../models/twitter_user.dart';
+
 /// 一个纯净的 Worker，不依赖任何 Flutter 插件或数据库类
 class HistoryRebuildWorker {
   Isolate? _isolate;
@@ -9,26 +11,21 @@ class HistoryRebuildWorker {
   ReceivePort? _receivePort;
   final Map<int, Completer<dynamic>> _completers = {};
   int _nextId = 0;
-  bool _initializing = false;
+  Future<void>? _initializing;
 
   HistoryRebuildWorker();
 
-  Future<void> initIfNeeded() async {
-    if (_sendPort != null && _receivePort != null) return;
+  Future<void> initIfNeeded() {
+    if (_sendPort != null) return Future.value();
+    // Concurrent chart and history requests must share the first handshake.
+    return _initializing ??= _start().whenComplete(() => _initializing = null);
+  }
 
+  Future<void> _start() async {
     _sendPort = null;
     _receivePort?.close();
     _receivePort = null;
     _isolate = null;
-
-    if (_initializing) {
-      while (_sendPort == null) {
-        await Future.delayed(const Duration(milliseconds: 20));
-      }
-      return;
-    }
-
-    _initializing = true;
 
     try {
       _receivePort = ReceivePort();
@@ -51,8 +48,9 @@ class HistoryRebuildWorker {
       );
 
       await completer.future;
-    } finally {
-      _initializing = false;
+    } catch (_) {
+      _cleanup();
+      rethrow;
     }
   }
 
@@ -346,6 +344,7 @@ final Set<String> _relevantKeys = _textKeys.union({
   "avatar_url",
   "banner_url",
   "professional_category",
+  "work_experiences",
   "parody_commentary_fan_label",
   "automated_screen_name",
   ..._boolKeys,
@@ -353,7 +352,9 @@ final Set<String> _relevantKeys = _textKeys.union({
 
 /// 把拆成三列的生日合成一个可比较的字符串（缺失的部分省略）。
 String? _birthdate(Map<String, dynamic> m) {
-  final y = m['birthdate_year'], mo = m['birthdate_month'], d = m['birthdate_day'];
+  final y = m['birthdate_year'],
+      mo = m['birthdate_month'],
+      d = m['birthdate_day'];
   final parts = [
     if (y != null) y.toString(),
     if (mo != null) mo.toString().padLeft(2, '0'),
@@ -362,24 +363,23 @@ String? _birthdate(Map<String, dynamic> m) {
   return parts.isEmpty ? null : parts.join('-');
 }
 
+// JSON arrays have identity equality. Compare the same public job text that
+// reports display, without changing the structured jobs in the snapshot.
+Object? _historyValue(Map<String, dynamic> data, String key) =>
+    key == 'work_experiences'
+    ? TwitterUser.formatWorkExperiences(data[key])
+    : data[key];
+
 bool _hasRelevantDiff(
   Map<String, dynamic> a,
   Map<String, dynamic> b, {
   String? filterField,
 }) {
-  // [修复] 精准过滤逻辑
-  if (filterField != null) {
-    final valA = a[filterField];
-    final valB = b[filterField];
-    if ((valA == null || valA == "") && (valB == null || valB == "")) {
-      return false;
-    }
-    return valA != valB;
-  }
-
-  for (final key in _relevantKeys) {
-    final valA = a[key];
-    final valB = b[key];
+  if (filterField == null && _birthdate(a) != _birthdate(b)) return true;
+  final keys = filterField == null ? _relevantKeys : [filterField];
+  for (final key in keys) {
+    final valA = _historyValue(a, key);
+    final valB = _historyValue(b, key);
     if ((valA == null || valA == "") && (valB == null || valB == "")) continue;
     if (valA != valB) return true;
   }
@@ -393,8 +393,12 @@ Map<String, dynamic> _computeForwardDiff(
   final diff = <String, dynamic>{};
   for (final key in _relevantKeys) {
     // 布尔字段里 null 与 false 等价，避免旧快照缺字段造成假更改。
-    final oldVal = _boolKeys.contains(key) && oldMap[key] == false ? null : oldMap[key];
-    final newVal = _boolKeys.contains(key) && newMap[key] == false ? null : newMap[key];
+    final oldVal = _boolKeys.contains(key) && oldMap[key] == false
+        ? null
+        : _historyValue(oldMap, key);
+    final newVal = _boolKeys.contains(key) && newMap[key] == false
+        ? null
+        : _historyValue(newMap, key);
     if ((oldVal == null || oldVal == "") && (newVal == null || newVal == "")) {
       continue;
     }
@@ -424,11 +428,14 @@ List<Map<String, dynamic>> _findAllRelevantDiffs(Map<String, dynamic> context) {
     final entry = raw as Map<String, dynamic>;
     Map<String, dynamic> patch;
     try {
-      patch = jsonDecode(entry['reverseDiffJson'] as String) as Map<String, dynamic>;
+      patch =
+          jsonDecode(entry['reverseDiffJson'] as String)
+              as Map<String, dynamic>;
     } catch (_) {
       patch = {};
     }
-    final statePrev = _applyReversePatchInline(stateCurrent, patch) ?? stateCurrent;
+    final statePrev =
+        _applyReversePatchInline(stateCurrent, patch) ?? stateCurrent;
     final diff = _computeForwardDiff(statePrev, stateCurrent);
     if (diff.isNotEmpty) {
       out.add({
@@ -498,7 +505,7 @@ Map<String, dynamic> _constructUserMap({
   required Map<String, dynamic> jsonMap,
 }) {
   final merged = Map<String, dynamic>.from(jsonMap);
-  merged['rest_id'] ??= userId;
+  merged['rest_id'] = userId;
   merged['screen_name'] ??= dbScreenName;
   merged['name'] ??= dbName;
   merged['avatar_url'] ??= dbAvatarUrl;

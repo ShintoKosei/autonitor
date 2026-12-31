@@ -20,8 +20,10 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
   );
   BackupCancellationToken? _backupCancellation;
 
-  BackupRestoreService get _service =>
-      BackupRestoreService(ref.read(databaseProvider));
+  BackupRestoreService get _service => BackupRestoreService(
+    ref.read(databaseProvider),
+    currentSettings: ref.read(settingsProvider).valueOrNull,
+  );
 
   @override
   void dispose() {
@@ -257,7 +259,13 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
           break;
       }
       if (kind == _BackupKind.database || kind == _BackupKind.all) {
-        await ref.read(accountsProvider.notifier).reloadAccountsAfterRestore();
+        try {
+          await ref.read(accountsProvider.notifier).reloadAccountsAfterRestore();
+        } catch (_) {
+          // Import has committed. Retrying the account read must not reimport data.
+          if (mounted) _showMessage(l10n.restore_reload_failed, error: true);
+          return;
+        }
       }
       if (mounted) {
         logger.i('Restore completed successfully: ${kind.name}');

@@ -112,14 +112,7 @@ class TwitterUser {
               ?.map((e) => Map<String, String>.from(e))
               .toList() ??
           const [],
-      workExperiences:
-          (json['work_experiences'] as List?)
-              ?.whereType<Map>()
-              .map(
-                (e) => e.map((k, v) => MapEntry(k.toString(), v?.toString() ?? '')),
-              )
-              .toList() ??
-          const [],
+      workExperiences: _readWorkExperiences(json['work_experiences']),
     );
   }
 
@@ -730,10 +723,21 @@ class TwitterUser {
     };
   }
 
-  /// Formats work experiences into readable lines for diffing and display.
-  static String formatWorkExperiences(List<Map<String, String>> items) {
-    if (items.isEmpty) return '';
-    return items
+  static List<Map<String, String>> _readWorkExperiences(Object? raw) {
+    if (raw is List<Map<String, String>>) return raw;
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map(
+          (e) => e.map((k, v) => MapEntry(k.toString(), v?.toString() ?? '')),
+        )
+        .toList();
+  }
+
+  /// Old reverse patches store arrays, newer reports store formatted lines.
+  static String formatWorkExperiences(Object? items) {
+    if (items is String) return items;
+    return _readWorkExperiences(items)
         .map((e) {
           final title = (e['title'] ?? '').trim();
           final company = (e['company'] ?? '').trim();

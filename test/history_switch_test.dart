@@ -80,6 +80,142 @@ void main() {
     expect(hist.single.runId, 'R1');
   });
 
+  Future<void> report(String id, String type, DateTime at, {String account = owner}) =>
+      db.into(db.changeReports).insert(ChangeReportsCompanion.insert(
+        ownerId: account, userId: id, changeType: type, timestamp: at,
+      ));
+
+  Future<void> formerName(String id, String name, DateTime at) =>
+      db.into(db.screenNameHistory).insert(ScreenNameHistoryCompanion.insert(
+        ownerId: owner, userId: id, screenName: name, changedAt: at,
+      ));
+
+  for (final evidence in ['report', 'former name']) {
+    test(
+      'rollback protects a patchless legacy user with an earlier $evidence',
+      () async {
+        // A legacy cache retry could advance B's run without creating a patch.
+        if (evidence == 'report') {
+          await report('B', 'recovered', t1);
+        } else {
+          await formerName('B', 'old', t1);
+        }
+        await db.switchToRun(ownerId: owner, targetRunId: 'R1');
+        await expectLater(
+          db.rollbackToRun(ownerId: owner, targetRunId: 'R2'),
+          throwsStateError,
+        );
+        expect(await db.viewingRunId(owner), 'R1');
+        expect((await user('A')).name, 'a1');
+        expect(await db.getSyncLogs(owner), hasLength(3));
+        expect(await db.select(db.followUsersHistory).get(), hasLength(2));
+        await db.switchBackToLatest(owner);
+        expect((await user('A')).name, 'a3');
+        expect((await user('B')).isFollower, isTrue);
+      },
+    );
+  }
+
+  test(
+    'an explicit comparison uses the latest backup and leaves the view intact',
+    () async {
+      final expected = await db.compareHistoryWithLatest(
+        owner,
+        fromRunId: 'R2',
+      );
+      await db.switchToRun(ownerId: owner, targetRunId: 'R1');
+      final result = await db.compareHistoryWithLatest(owner, fromRunId: 'R2');
+      expect(result!.fromRunId, 'R2');
+      expect(result.toRunId, 'R3');
+      expect(result.isViewingSnapshot, isFalse);
+      expect(result.profileUpdateDiffJson, expected!.profileUpdateDiffJson);
+      expect(result.gainedFollowers.map((u) => u.userId), ['B']);
+      expect(await db.viewingRunId(owner), 'R1');
+      expect((await user('A')).name, 'a1');
+      expect((await db.compareHistoryWithLatest(owner))!.fromRunId, 'R1');
+      await db.switchBackToLatest(owner);
+      expect((await user('A')).name, 'a3');
+    },
+  );
+
+  test(
+    'same-second rollback removes only later reports and former names',
+    () async {
+      await (db.update(db.syncLogs)..where((t) => t.runId.equals('R3'))).write(
+        SyncLogsCompanion(timestamp: Value(t2)),
+      );
+      await (db.update(
+        db.followUsers,
+      )..where((t) => t.userId.equals('A'))).write(
+        FollowUsersCompanion(
+          screenName: const Value('third'),
+          latestRawJson: Value(
+            jsonEncode({
+              'name': 'a3',
+              'screen_name': 'third',
+              'status': 'suspended',
+            }),
+          ),
+        ),
+      );
+      await (db.update(
+        db.followUsersHistory,
+      )..where((t) => t.runId.equals('R2'))).write(
+        FollowUsersHistoryCompanion(
+          timestamp: Value(t2),
+          reverseDiffJson: Value(
+            jsonEncode({
+              'name': 'a2',
+              'screen_name': 'second',
+              'status': 'normal',
+            }),
+          ),
+        ),
+      );
+      await report('A', 'profile_update', t2);
+      await report('A', 'suspended', t2);
+      await report('B', 'new_followers_following', t2);
+      await report('C', 'recovered', t2);
+      await formerName('A', 'first', t2);
+      await formerName('A', 'second', t2);
+      await db
+          .into(db.loggedAccounts)
+          .insert(LoggedAccountsCompanion.insert(id: 'other'));
+      await report('B', 'suspended', t1, account: 'other');
+      await db.rollbackToRun(ownerId: owner, targetRunId: 'R2');
+      expect((await db.getSyncLogs(owner)).map((r) => r.runId), ['R2', 'R1']);
+      expect((await user('A')).screenName, 'second');
+      expect(
+        (await db.select(db.screenNameHistory).get()).single.screenName,
+        'first',
+      );
+      expect(
+        (await db.select(db.changeReports).get()).map((r) => (r.ownerId, r.changeType)),
+        unorderedEquals([(owner, 'recovered'), ('other', 'suspended')]),
+      );
+    },
+  );
+
+  test(
+    'a legacy run bump cannot consume a patch older than the rollback boundary',
+    () async {
+      // Only R1 -> R2 has a patch. R3 only changed the row's run ID.
+      await (db.delete(db.followUsersHistory)
+            ..where((t) => t.runId.equals('R2')))
+          .go();
+      final before = t2.subtract(const Duration(seconds: 1));
+      await db.update(db.followUsersHistory).write(
+        FollowUsersHistoryCompanion(timestamp: Value(before)),
+      );
+      await expectLater(
+        db.rollbackToRun(ownerId: owner, targetRunId: 'R2'),
+        throwsStateError,
+      );
+      expect((await user('A')).name, 'a3');
+      expect(await db.getSyncLogs(owner), hasLength(3));
+    },
+  );
+
   test('delete skips latest and viewed runs', () async {
     await db.switchToRun(ownerId: owner, targetRunId: 'R2');
     final n = await db.deleteSyncLogs(

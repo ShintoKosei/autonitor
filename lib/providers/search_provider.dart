@@ -54,14 +54,16 @@ class SearchParam {
   final FilterState isFollowing;
   final Set<AccountStatus> statuses;
 
+  static const defaultFields = {
+    SearchField.restId,
+    SearchField.screenName,
+    SearchField.name,
+  };
+
   const SearchParam({
     required this.ownerId,
     required this.query,
-    this.searchFields = const {
-      SearchField.restId,
-      SearchField.screenName,
-      SearchField.name,
-    },
+    this.searchFields = defaultFields,
     this.isProtected = FilterState.all,
     this.isVerified = FilterState.all,
     this.isFollower = FilterState.all,
@@ -117,7 +119,7 @@ class SearchParam {
   }
 }
 
-const int _kSearchResultsPageSize = 20; // Increased slightly
+const int searchResultsPageSize = 20;
 
 class SearchResultsNotifier
     extends AutoDisposeFamilyAsyncNotifier<List<TwitterUser>, SearchParam> {
@@ -144,11 +146,11 @@ class SearchResultsNotifier
         _param.query.isEmpty
             ? SearchParam(ownerId: _param.ownerId, query: '')
             : _param,
-        limit: _kSearchResultsPageSize,
+        limit: searchResultsPageSize,
         offset: offset,
       );
 
-      if (newUsers.length < _kSearchResultsPageSize) {
+      if (newUsers.length < searchResultsPageSize) {
         _hasMore = false;
       }
 

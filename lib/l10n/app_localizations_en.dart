@@ -303,6 +303,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recovered => 'Recovered';
 
   @override
+  String get account_load_failed => 'Could not load accounts.';
+
+  @override
+  String get account_delete_failed => 'Could not delete the account.';
+
+  @override
+  String get restore_reload_failed =>
+      'The database was restored. Retry loading accounts on the Accounts tab.';
+
+  @override
   String get failed_to_load_user_list => 'Failed to load user list';
 
   @override
