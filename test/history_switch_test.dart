@@ -107,6 +107,75 @@ void main() {
     expect(latestDiff.isViewingSnapshot, isFalse);
     expect(latestDiff.gainedFollowers.map((u) => u.userId), contains('B'));
     expect(latestDiff.profileChanged.map((u) => u.userId), contains('A'));
+    expect(latestDiff.gainedFollowers.map((u) => u.userId), isNot(contains('C')));
+    expect(latestDiff.profileUpdateDiffJson.containsKey('A'), isTrue);
+  });
+
+  test('compareHistoryWithLatest ignores failed sync logs and detects status and work_experiences diffs', () async {
+    // Insert a failed sync log newer than R3 — must be ignored.
+    await db.into(db.syncLogs).insert(SyncLogsCompanion.insert(
+      runId: 'R_FAIL',
+      timestamp: DateTime.fromMillisecondsSinceEpoch(4000 * 1000),
+      status: 0,
+      ownerId: const Value(owner),
+    ));
+
+    // User D: suspended in R3 while remaining isFollower=true.
+    await db.into(db.followUsers).insert(FollowUsersCompanion.insert(
+      ownerId: owner,
+      userId: 'D',
+      name: const Value('d'),
+      runId: const Value('R3'),
+      isFollower: const Value(true),
+      latestRawJson: Value(jsonEncode({
+        'rest_id': 'D',
+        'name': 'd',
+        'status': 'suspended',
+        'is_follower': true,
+        'is_following': false,
+      })),
+    ));
+    await db.into(db.followUsersHistory).insert(FollowUsersHistoryCompanion.insert(
+      ownerId: owner,
+      userId: 'D',
+      reverseDiffJson: jsonEncode({'status': 'normal'}),
+      runId: const Value('R2'),
+      timestamp: t3,
+    ));
+
+    // User E: work_experiences updated in R3.
+    await db.into(db.followUsers).insert(FollowUsersCompanion.insert(
+      ownerId: owner,
+      userId: 'E',
+      name: const Value('e'),
+      runId: const Value('R3'),
+      isFollower: const Value(true),
+      latestRawJson: Value(jsonEncode({
+        'rest_id': 'E',
+        'name': 'e',
+        'is_follower': true,
+        'is_following': false,
+        'work_experiences': [
+          {'title': 'Lead', 'company': 'X'},
+        ],
+      })),
+    ));
+    await db.into(db.followUsersHistory).insert(FollowUsersHistoryCompanion.insert(
+      ownerId: owner,
+      userId: 'E',
+      reverseDiffJson: jsonEncode({'work_experiences': []}),
+      runId: const Value('R2'),
+      timestamp: t3,
+    ));
+
+    final diff = await db.compareHistoryWithLatest(owner);
+    expect(diff, isNotNull);
+    expect(diff!.toRunId, 'R3');
+    expect(diff.fromRunId, 'R2');
+    expect(diff.categories['suspended']!.map((u) => u.userId), contains('D'));
+    expect(diff.categories['profile_update']!.map((u) => u.userId), contains('E'));
+    final eDiff = jsonDecode(diff.profileUpdateDiffJson['E']!) as Map<String, dynamic>;
+    expect((eDiff['diff'] as Map).containsKey('work_experiences'), isTrue);
   });
 }
 

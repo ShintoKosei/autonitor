@@ -2070,6 +2070,12 @@ abstract class AppLocalizations {
   /// **'Show less'**
   String get show_less;
 
+  /// No description provided for @work_experience.
+  ///
+  /// In en, this message translates to:
+  /// **'Work Experience'**
+  String get work_experience;
+
   /// No description provided for @work_experience_summary.
   ///
   /// In en, this message translates to:

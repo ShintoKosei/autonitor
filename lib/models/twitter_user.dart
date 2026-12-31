@@ -115,7 +115,9 @@ class TwitterUser {
       workExperiences:
           (json['work_experiences'] as List?)
               ?.whereType<Map>()
-              .map((e) => Map<String, String>.from(e))
+              .map(
+                (e) => e.map((k, v) => MapEntry(k.toString(), v?.toString() ?? '')),
+              )
               .toList() ??
           const [],
     );
@@ -726,6 +728,27 @@ class TwitterUser {
       'can_dm': canDm,
       'can_media_tag': canMediaTag,
     };
+  }
+
+  /// Formats work experiences into readable lines for diffing and display.
+  static String formatWorkExperiences(List<Map<String, String>> items) {
+    if (items.isEmpty) return '';
+    return items
+        .map((e) {
+          final title = (e['title'] ?? '').trim();
+          final company = (e['company'] ?? '').trim();
+          final empType = (e['employment_type'] ?? '').trim();
+          final start = (e['start_date'] ?? '').trim();
+          final end = (e['end_date'] ?? '').trim();
+          final head = [title, company, empType]
+              .where((s) => s.isNotEmpty)
+              .join(' · ');
+          final range = [start, end].where((s) => s.isNotEmpty).join(' - ');
+          if (head.isEmpty) return range;
+          return range.isEmpty ? head : '$head ($range)';
+        })
+        .where((s) => s.isNotEmpty)
+        .join('\n');
   }
 
   /// Keeps metadata which lower-fidelity fetch plans do not reliably return.

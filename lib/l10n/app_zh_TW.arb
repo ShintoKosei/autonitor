@@ -329,6 +329,7 @@
   "chart_data_points": "{count} 個觀測點",
   "show_more": "顯示更多",
   "show_less": "收起",
+  "work_experience": "工作經歷",
   "work_experience_summary": "在 {company} 擔任 {title}",
   "compare_mode_full": "全量（全部快照累計）",
   "compare_mode_last": "與上次快照對比（預設）",

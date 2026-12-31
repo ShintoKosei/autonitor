@@ -5,7 +5,6 @@ import 'package:autonitor/ui/subpages/user/user_list_page.dart';
 import 'package:diff_match_patch/diff_match_patch.dart' as diff_utils;
 import 'package:material_ui/material_ui.dart';
 import 'package:autonitor/models/twitter_user.dart';
-import 'package:intl/intl.dart';
 
 class ProfileChangeCard extends StatelessWidget {
   final String jsonContent;
@@ -14,7 +13,6 @@ class ProfileChangeCard extends StatelessWidget {
   final String? mediaDir;
   final String heroTag;
   final String? avatarLocalPath;
-  final bool showTimestamp;
 
   const ProfileChangeCard({
     super.key,
@@ -24,7 +22,6 @@ class ProfileChangeCard extends StatelessWidget {
     required this.mediaDir,
     required this.heroTag,
     required this.avatarLocalPath,
-    this.showTimestamp = false,
   });
 
   // ===== Unicode 安全处理 =====
@@ -174,23 +171,6 @@ class ProfileChangeCard extends StatelessWidget {
                       );
                     },
                   ),
-
-                  if (showTimestamp)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Text(
-                            _formatTimestamp(),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.outline,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -200,16 +180,25 @@ class ProfileChangeCard extends StatelessWidget {
     );
   }
 
-  String _formatTimestamp() => DateFormat.yMd().add_Hms().format(
-    DateTime.fromMillisecondsSinceEpoch(timestamp.millisecondsSinceEpoch),
-  );
+  String _formatFieldValue(String field, dynamic raw) {
+    if (field == 'work_experiences' && raw is List) {
+      final items = raw
+          .whereType<Map>()
+          .map(
+            (e) => e.map((k, v) => MapEntry(k.toString(), v?.toString() ?? '')),
+          )
+          .toList();
+      return TwitterUser.formatWorkExperiences(items);
+    }
+    return _safeString(raw);
+  }
 
   Widget _buildDiffRow(BuildContext context, String field, dynamic changeData) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
 
-    final oldVal = _safeString(changeData['old']);
-    final newVal = _safeString(changeData['new']);
+    final oldVal = _formatFieldValue(field, changeData['old']);
+    final newVal = _formatFieldValue(field, changeData['new']);
 
     String label = field;
     IconData icon = Icons.edit_outlined;
@@ -238,6 +227,10 @@ class ProfileChangeCard extends StatelessWidget {
       case 'professional_category':
         label = l10n.professional_category;
         icon = Icons.work_outline;
+        break;
+      case 'work_experiences':
+        label = l10n.work_experience;
+        icon = Icons.work_history_outlined;
         break;
       case 'birthdate':
         label = l10n.birthdate;

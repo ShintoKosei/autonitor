@@ -1056,6 +1056,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get show_less => '收起';
 
   @override
+  String get work_experience => '工作经历';
+
+  @override
   String work_experience_summary(String company, String title) {
     return '在 $company 担任 $title';
   }
@@ -2301,6 +2304,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get show_less => '收起';
+
+  @override
+  String get work_experience => '工作經歷';
 
   @override
   String work_experience_summary(String company, String title) {

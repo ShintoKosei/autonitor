@@ -10,6 +10,7 @@ import 'package:autonitor/models/twitter_user.dart';
 import 'package:autonitor/models/cache_data.dart';
 import 'package:autonitor/providers/auth_provider.dart';
 import 'package:autonitor/providers/report_providers.dart';
+import 'package:autonitor/repositories/analysis_report_repository.dart';
 import 'package:autonitor/providers/media_provider.dart';
 import 'package:autonitor/ui/subpages/user/profile/user_detail_page.dart';
 import 'package:autonitor/ui/components/user_avatar.dart';

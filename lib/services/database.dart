@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:autonitor/models/twitter_user.dart';
 import 'package:autonitor/services/migrations/introduce_runid.dart';
 import 'package:autonitor/utils/diff_utils.dart';
 import 'package:autonitor/services/migrations/purge_backfilled_unknown_reports.dart';
@@ -32,6 +33,8 @@ const Set<String> kTransientChangeTypes = {
   'new_followers_following',
   'be_followed_back',
   'followed_back',
+  'locked',
+  'unlocked',
 };
 
 //数据库表定义
@@ -778,7 +781,7 @@ WHERE f.status IS NOT NULL
     await _ensureViewTables();
     final logs =
         await (select(syncLogs)
-              ..where((t) => t.ownerId.equals(ownerId))
+              ..where((t) => t.ownerId.equals(ownerId) & t.status.equals(1))
               ..orderBy([(t) => OrderingTerm.desc(t.timestamp)]))
             .get();
     if (logs.isEmpty) return null;
@@ -807,26 +810,36 @@ WHERE f.status IS NOT NULL
       'other_reasons': [],
     };
 
-    final reportRows = await (select(
-      changeReports,
-    )..where((t) => t.ownerId.equals(ownerId))).get();
-    final statusByUser = <String, String>{};
-    for (final r in reportRows) {
-      if (const {
-        'suspended',
-        'deactivated',
-        'temporarily_restricted',
-        'recovered',
-        'other_reasons',
-        'unknown_error',
-        'unknown_gql_response',
-      }.contains(r.changeType)) {
-        statusByUser[r.userId] =
-            (r.changeType == 'unknown_error' ||
-                    r.changeType == 'unknown_gql_response')
-                ? 'other_reasons'
-                : r.changeType;
+    final profileUpdateDiffJson = <String, String>{};
+
+    Map<String, dynamic> decodeRaw(String? raw) {
+      if (raw == null || raw.isEmpty) return const {};
+      try {
+        final decoded = jsonDecode(raw);
+        return decoded is Map ? Map<String, dynamic>.from(decoded) : const {};
+      } catch (_) {
+        return const {};
       }
+    }
+
+    String formatWorkExpRaw(dynamic value) {
+      if (value is! List) return '';
+      final items = value
+          .whereType<Map>()
+          .map(
+            (e) => e.map((k, v) => MapEntry(k.toString(), v?.toString() ?? '')),
+          )
+          .toList();
+      return TwitterUser.formatWorkExperiences(items);
+    }
+
+    String normalizeStatus(dynamic value) {
+      final s = value?.toString() ?? '';
+      if (s.isEmpty) return 'normal';
+      if (s == 'unknown_error' || s == 'unknown_gql_response') {
+        return 'other_reasons';
+      }
+      return s;
     }
 
     void classifyPair(FollowUser? oldU, FollowUser? newU) {
@@ -841,31 +854,101 @@ WHERE f.status IS NOT NULL
       if (!wasG && nowG) gainedFollowing.add(display);
       if (wasG && !nowG) lostFollowing.add(display);
 
-      final isProfileChanged =
-          oldU != null &&
-          newU != null &&
-          (oldU.name != newU.name ||
-              oldU.screenName != newU.screenName ||
-              oldU.bio != newU.bio ||
-              oldU.avatarUrl != newU.avatarUrl ||
-              oldU.bannerUrl != newU.bannerUrl);
-      if (isProfileChanged) {
-        profileChanged.add(newU);
-        categories['profile_update']!.add(newU);
-      }
+      final oldRaw = oldU != null ? decodeRaw(oldU.latestRawJson) : const <String, dynamic>{};
+      final newRaw = newU != null ? decodeRaw(newU.latestRawJson) : const <String, dynamic>{};
 
       if (oldU != null && newU != null) {
-        bool readProtected(String? raw) =>
-            raw != null &&
-            (raw.contains('"is_protected":true') ||
-                raw.contains('"is_protected": true'));
+        final diffs = <String, Map<String, String?>>{};
+        void checkText(String key, String? o, String? n) {
+          final ot = o?.trim() ?? '';
+          final nt = n?.trim() ?? '';
+          if (ot != nt) {
+            diffs[key] = {'old': o?.trim(), 'new': n?.trim()};
+          }
+        }
 
-        final oldP = readProtected(oldU.latestRawJson);
-        final newP = readProtected(newU.latestRawJson);
+        checkText('name', oldU.name, newU.name);
+        checkText('screen_name', oldU.screenName, newU.screenName);
+        checkText('bio', oldU.bio, newU.bio);
+        checkText(
+          'location',
+          oldRaw['location']?.toString(),
+          newRaw['location']?.toString(),
+        );
+        checkText(
+          'link',
+          oldRaw['link']?.toString(),
+          newRaw['link']?.toString(),
+        );
+        checkText(
+          'professional_category',
+          oldRaw['professional_category']?.toString(),
+          newRaw['professional_category']?.toString(),
+        );
+        checkText(
+          'work_experiences',
+          formatWorkExpRaw(oldRaw['work_experiences']),
+          formatWorkExpRaw(newRaw['work_experiences']),
+        );
+        if ((oldU.avatarUrl ?? '') != (newU.avatarUrl ?? '')) {
+          diffs['avatar'] = {'old': oldU.avatarUrl, 'new': newU.avatarUrl};
+        }
+        if ((oldU.bannerUrl ?? '') != (newU.bannerUrl ?? '')) {
+          diffs['banner'] = {'old': oldU.bannerUrl, 'new': newU.bannerUrl};
+        }
+
+        if (diffs.isNotEmpty) {
+          profileChanged.add(newU);
+          categories['profile_update']!.add(newU);
+          final userMap = Map<String, dynamic>.from(newRaw);
+          userMap['rest_id'] ??= newU.userId;
+          userMap['name'] ??= newU.name;
+          userMap['screen_name'] ??= newU.screenName;
+          userMap['avatar_url'] ??= newU.avatarUrl;
+          userMap['is_follower'] = newU.isFollower;
+          userMap['is_following'] = newU.isFollowing;
+          profileUpdateDiffJson[newU.userId] = jsonEncode({
+            'diff': diffs,
+            'user': userMap,
+          });
+        }
+
+        final oldP = oldRaw['is_protected'] == true;
+        final newP = newRaw['is_protected'] == true;
         if (!oldP && newP) {
           categories['locked']!.add(newU);
         } else if (oldP && !newP) {
           categories['unlocked']!.add(newU);
+        }
+
+        final oldStatus = normalizeStatus(oldRaw['status']);
+        final newStatus = normalizeStatus(newRaw['status']);
+        final oldKept = normalizeStatus(oldRaw['kept_ids_status']);
+        final newKept = normalizeStatus(newRaw['kept_ids_status']);
+
+        if (newStatus != oldStatus) {
+          if (newStatus == 'suspended' ||
+              newStatus == 'deactivated' ||
+              newStatus == 'temporarily_restricted' ||
+              newStatus == 'other_reasons') {
+            categories[newStatus]!.add(display);
+            if ((wasF && !nowF) || (wasG && !nowG)) {
+              return;
+            }
+          } else if (newStatus == 'normal' &&
+              (oldStatus == 'suspended' ||
+                  oldStatus == 'deactivated' ||
+                  oldStatus == 'temporarily_restricted')) {
+            categories['recovered']!.add(display);
+          }
+        } else if (newKept != oldKept) {
+          if (newKept == 'temporarily_restricted' ||
+              newKept == 'other_reasons') {
+            categories[newKept]!.add(display);
+          } else if (newKept == 'normal' &&
+              oldKept == 'temporarily_restricted') {
+            categories['recovered']!.add(display);
+          }
         }
       }
 
@@ -877,15 +960,6 @@ WHERE f.status IS NOT NULL
         categories['followed_back']!.add(display);
       } else if (!wasF && nowF && !nowG) {
         categories['new_followers_following']!.add(display);
-      }
-
-      final knownStatus = statusByUser[display.userId];
-      if (knownStatus != null && (oldU == null || wasF != nowF || wasG != nowG)) {
-        categories[knownStatus]!.add(display);
-        if (knownStatus != 'recovered' &&
-            ((wasF && !nowF) || (wasG && !nowG))) {
-          return;
-        }
       }
 
       if (wasF && !nowF && wasG && !nowG) {
@@ -947,6 +1021,7 @@ WHERE f.status IS NOT NULL
         lostFollowing: lostFollowing,
         profileChanged: profileChanged,
         categories: categories,
+        profileUpdateDiffJson: profileUpdateDiffJson,
       );
     }
 
@@ -962,6 +1037,7 @@ WHERE f.status IS NOT NULL
         lostFollowing: lostFollowing,
         profileChanged: profileChanged,
         categories: categories,
+        profileUpdateDiffJson: profileUpdateDiffJson,
       );
     }
     final latestRun = logs[0];
@@ -982,6 +1058,7 @@ WHERE f.status IS NOT NULL
         lostFollowing: lostFollowing,
         profileChanged: profileChanged,
         categories: categories,
+        profileUpdateDiffJson: profileUpdateDiffJson,
       );
     }
     final runTimeById = {for (final l in logs) l.runId: l.timestamp};
@@ -1065,6 +1142,7 @@ WHERE f.status IS NOT NULL
       lostFollowing: lostFollowing,
       profileChanged: profileChanged,
       categories: categories,
+      profileUpdateDiffJson: profileUpdateDiffJson,
     );
   }
 }
@@ -1079,6 +1157,7 @@ class HistoryCompareResult {
   final List<FollowUser> lostFollowing;
   final List<FollowUser> profileChanged;
   final Map<String, List<FollowUser>> categories;
+  final Map<String, String> profileUpdateDiffJson;
 
   const HistoryCompareResult({
     required this.fromRunId,
@@ -1090,6 +1169,7 @@ class HistoryCompareResult {
     required this.lostFollowing,
     required this.profileChanged,
     this.categories = const {},
+    this.profileUpdateDiffJson = const {},
   });
 
   bool get isEmpty =>

@@ -1310,6 +1310,7 @@
   "@chart_data_points": {"placeholders": {"count": {"type": "int"}}},
   "show_more": "Show more",
   "show_less": "Show less",
+  "work_experience": "Work Experience",
   "work_experience_summary": "{title} at {company}",
   "@work_experience_summary": {"placeholders": {"company": {"type": "String"}, "title": {"type": "String"}}},
   "compare_mode_full": "Full (all snapshots cumulative)",

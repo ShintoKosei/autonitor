@@ -5,8 +5,7 @@ extension _UserDetailPageInfoWidgets on _UserDetailPageState {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildNameHeader(context),
           _buildScreenName(context),
@@ -19,7 +18,7 @@ extension _UserDetailPageInfoWidgets on _UserDetailPageState {
                 const SizedBox(height: 8),
                 _buildBioRichText(context, widget.user.bio!),
               ],
-              if (widget.user.workExperiences.isNotEmpty) ...[
+              if (_user.workExperiences.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 _buildWorkExperienceSection(context),
               ],
@@ -232,7 +231,7 @@ extension _UserDetailPageInfoWidgets on _UserDetailPageState {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final items = widget.user.workExperiences;
+    final items = _user.workExperiences;
     if (items.isEmpty) return const SizedBox.shrink();
 
     final first = items.first;

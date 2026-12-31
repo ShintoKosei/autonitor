@@ -178,4 +178,26 @@ void main() {
     expect(plan.rotationIds, equals(['never', 'stale1']));
     expect(plan.skippedIds, equals({'fresh'}));
   });
+
+  test('formatWorkExperiences and fromJson handle null values safely', () {
+    final user = TwitterUser.fromJson({
+      'rest_id': '1',
+      'work_experiences': [
+        {
+          'title': 'Engineer',
+          'company': 'Acme',
+          'employment_type': null,
+          'start_date': '2024年1月',
+          'end_date': '至今',
+        },
+      ],
+    });
+    expect(user.workExperiences, hasLength(1));
+    expect(user.workExperiences.first['employment_type'], '');
+    expect(
+      TwitterUser.formatWorkExperiences(user.workExperiences),
+      'Engineer · Acme (2024年1月 - 至今)',
+    );
+    expect(TwitterUser.formatWorkExperiences(const []), '');
+  });
 }

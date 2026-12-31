@@ -668,6 +668,16 @@ class RelationshipAnalyzer {
           check('bio', oldUser.bio, newUser.bio);
           check('location', oldUser.location, newUser.location);
           check('link', oldUser.link, newUser.link);
+          check(
+            'professional_category',
+            oldUser.professionalCategory,
+            newUser.professionalCategory,
+          );
+          check(
+            'work_experiences',
+            TwitterUser.formatWorkExperiences(oldUser.workExperiences),
+            TwitterUser.formatWorkExperiences(newUser.workExperiences),
+          );
 
           if ((oldUser.avatarUrl ?? '') != (newUser.avatarUrl ?? '')) {
             diffs['avatar'] = {

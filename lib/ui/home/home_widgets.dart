@@ -435,14 +435,27 @@ extension _HomePageWidgets on _HomePageState {
     VoidCallback? tapFor(String key) {
       if (compareResult == null) return null;
       return () {
+        final rawUsers = toTwitterUsers(
+          compareResult.categories[key] ?? const [],
+        );
+        final overrideUsers = key == 'profile_update'
+            ? rawUsers
+                  .map(
+                    (tw) => ProfileSnapshotUser(
+                      original: tw,
+                      jsonSnapshot:
+                          compareResult.profileUpdateDiffJson[tw.restId] ??
+                          jsonEncode({'diff': {}, 'user': tw.toJson()}),
+                    ),
+                  )
+                  .toList()
+            : rawUsers;
         Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => UserListPage(
               ownerId: cache.accountId,
               categoryKey: key,
-              overrideUsers: toTwitterUsers(
-                compareResult.categories[key] ?? const [],
-              ),
+              overrideUsers: overrideUsers,
               subtitle: l10n.compare_mode_banner(
                 compareResult.fromRunId,
                 compareResult.toRunId,

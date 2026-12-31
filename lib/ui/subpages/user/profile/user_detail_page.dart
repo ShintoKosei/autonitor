@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 import 'package:autonitor/l10n/app_localizations.dart';
+import 'package:autonitor/main.dart' show databaseProvider;
 import 'package:autonitor/models/twitter_user.dart';
 import 'package:autonitor/providers/media_provider.dart';
 import 'package:autonitor/repositories/history_repository.dart';
@@ -62,7 +63,10 @@ class _UserDetailPageState extends ConsumerState<UserDetailPage>
   int _visibleCount = 2;
   final List<AnimationController?> _fadeControllers = [];
   bool _isCheckingHistory = false;
-  bool _workExpExpanded = false;
+  bool _workExpExpanded = true;
+  TwitterUser? _freshUser;
+
+  TwitterUser get _user => _freshUser ?? widget.user;
 
   void _setState(VoidCallback fn) {
     if (mounted) setState(fn);
@@ -74,6 +78,33 @@ class _UserDetailPageState extends ConsumerState<UserDetailPage>
     _prepareBuilders();
     _ensureControllersList();
     _startRenderLoop();
+    _loadLatestUserFromDb();
+  }
+
+  Future<void> _loadLatestUserFromDb() async {
+    if (widget.isFromHistory || widget.user.restId.isEmpty) return;
+    try {
+      final db = ref.read(databaseProvider);
+      final row =
+          await (db.select(db.followUsers)
+                ..where((t) => t.ownerId.equals(widget.ownerId))
+                ..where((t) => t.userId.equals(widget.user.restId)))
+              .getSingleOrNull();
+      final raw = row?.latestRawJson;
+      if (row == null || raw == null || raw.isEmpty) return;
+      final parsed = TwitterUser.fromJson(
+        Map<String, dynamic>.from(jsonDecode(raw) as Map),
+      );
+      if (!mounted) return;
+      _setState(() {
+        _freshUser = parsed.copyWith(
+          avatarLocalPath: row.avatarLocalPath ?? widget.user.avatarLocalPath,
+          bannerLocalPath: row.bannerLocalPath ?? widget.user.bannerLocalPath,
+          isFollower: row.isFollower,
+          isFollowing: row.isFollowing,
+        );
+      });
+    } catch (_) {}
   }
 
   @override

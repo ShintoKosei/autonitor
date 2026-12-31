@@ -1081,6 +1081,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get show_less => 'Show less';
 
   @override
+  String get work_experience => 'Work Experience';
+
+  @override
   String work_experience_summary(String company, String title) {
     return '$title at $company';
   }
