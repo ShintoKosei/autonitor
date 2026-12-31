@@ -169,11 +169,16 @@ class _UserDetailPageState extends ConsumerState<UserDetailPage>
             child: Material(
               color: Colors.black.withValues(alpha: 0.45),
               shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
               child: PopupMenuButton<String>(
-                icon: const Icon(Icons.more_horiz, color: Colors.white, size: 20),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                 offset: const Offset(0, 40),
+                child: const SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: Center(
+                    child: Icon(Icons.more_horiz, color: Colors.white, size: 20),
+                  ),
+                ),
                 onSelected: (value) {
                   if (value == 'compare') {
                     _showLatestDiff(context);
