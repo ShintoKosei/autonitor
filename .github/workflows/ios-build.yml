@@ -1,0 +1,119 @@
+name: Verify and Build iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ '[0-9]+.[0-9]+.[0-9]+*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify tag matches pubspec and release notes
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          grep -q "^version: ${GITHUB_REF_NAME}+" pubspec.yaml || { echo "pubspec version does not match tag ${GITHUB_REF_NAME}"; exit 1; }
+          test -f ".github/release-notes/${GITHUB_REF_NAME}.md" || { echo "missing .github/release-notes/${GITHUB_REF_NAME}.md"; exit 1; }
+
+      - name: Resolve app version
+        run: |
+          APP_VERSION="$(sed -n 's/^version: \([0-9][0-9.]*[^+]*\).*/\1/p' pubspec.yaml | head -n 1)"
+          [ -n "$APP_VERSION" ] || { echo "Could not resolve version from pubspec.yaml" >&2; exit 1; }
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Cache cargo and build hooks
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .dart_tool/hooks_runner
+          key: ios-hooks-${{ runner.os }}-${{ hashFiles('net-rust/Cargo.lock', 'net-rust/Cargo.toml', 'net-rust/src/**', 'pubspec.lock', 'hook/**') }}
+          restore-keys: |
+            ios-hooks-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Set up Apple Cross-Compile Toolchain
+        uses: ShintoKosei/apple-cross-action/actions/setup@v2
+        with:
+          accept-apple-sdk-license: "true"
+          enable-ios: "true"
+          ios-deployment-target: "15.0"
+          install-swift: "true"
+
+      - name: Build Flutter iOS IPA (Zero-Mac)
+        id: build-ios
+        uses: ShintoKosei/apple-cross-action/actions/build-flutter-ios@v2
+        with:
+          project-dir: "."
+          build-mode: "release"
+          app-name: "Autonitor"
+          bundle-id: "com.nl8526.autonitor"
+          min-ios-version: "15.0"
+          codesign-identity: "adhoc"
+          ipa-out: "dist/Autonitor-${{ env.APP_VERSION }}-ios-unsigned.ipa"
+          check-linkage: "true"
+
+      - name: Verify packaged IPA
+        uses: ShintoKosei/apple-cross-action/actions/verify@v2
+        with:
+          path: "${{ steps.build-ios.outputs.ipa-path }}"
+          require-authentic-ui: "true"
+          ui-stack: "flutter"
+
+      - name: Generate SHA-256 checksum
+        run: |
+          cd dist
+          sha256sum Autonitor-*.ipa > SHA256SUMS-ios.txt
+          cat SHA256SUMS-ios.txt
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: autonitor-ios-unsigned-ipa
+          path: |
+            dist/Autonitor-*.ipa
+            dist/SHA256SUMS-ios.txt
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Autonitor ${{ github.ref_name }}
+          body_path: .github/release-notes/${{ github.ref_name }}.md
+          files: |
+            dist/Autonitor-*.ipa
+            dist/SHA256SUMS-ios.txt
+          fail_on_unmatched_files: true

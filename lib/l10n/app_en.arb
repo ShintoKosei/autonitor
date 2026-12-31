@@ -322,6 +322,8 @@
   "@no_auth_token_found": {
     "description": "Localized text for the no_auth_token_found message."
   },
+  "login_cookies_incomplete": "Login is not finished yet. Missing: {names}",
+  "@login_cookies_incomplete": {"placeholders": {"names": {"type": "String"}}},
   "found_auth_token_last_check": "Auth Token found in last check",
   "@found_auth_token_last_check": {
     "description": "Localized text for the found_auth_token_last_check message."
@@ -1017,6 +1019,7 @@
   "@open_in_app": {
     "description": "Localized text for the open_in_app message."
   },
+  "x_app_not_installed": "The X app is not installed.",
   "browser_via_screen_name": "Browser (via Screen Name)",
   "@browser_via_screen_name": {
     "description": "Localized text for the browser_via_screen_name message."
@@ -1281,6 +1284,11 @@
   "@sync_rate_limit_waiting": {"description": "Shown while a GraphQL request waits for the API rate-limit reset.", "placeholders": {"time": {"type": "String"}, "remaining": {"type": "String"}}},
   "sync_rate_limit_ready": "Rate limit reset. Resume sync when ready.",
   "@sync_rate_limit_ready": {"description": "Shown when the reset time has passed while sync remains paused."},
+  "sync_rate_limit_reset_notification_text": "The rate limit has reset. Open Autonitor to continue syncing.",
+  "sync_keep_open_ios": "Keep Autonitor open while it syncs. If you leave the app, the sync may pause until you return.",
+  "sync_suspended_notification_text": "iOS paused the sync. Open Autonitor to continue.",
+  "sync_rate_limited_until": "Rate limited until {time}",
+  "@sync_rate_limited_until": {"placeholders": {"time": {"type": "String"}}},
   "sync_mode_title": "Sync mode",
   "sync_mode_fast": "Fast",
   "sync_mode_fast_description": "Followers via V1; following via GraphQL.",

@@ -156,6 +156,7 @@ class _GraphQLPathPageState extends ConsumerState<GraphQLPathPage> {
                         ),
                         style: const TextStyle(
                           fontFamily: 'monospace',
+                          fontFamilyFallback: AppTheme.monospaceFallback,
                           fontSize: 13,
                         ),
                       ),

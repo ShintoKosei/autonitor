@@ -105,6 +105,7 @@ class _GeneratorPageState extends ConsumerState<GeneratorPage> {
                             ),
                             style: const TextStyle(
                               fontFamily: 'monospace',
+                              fontFamilyFallback: AppTheme.monospaceFallback,
                               fontSize: 13,
                             ),
                           ),
@@ -162,6 +163,7 @@ class _GeneratorPageState extends ConsumerState<GeneratorPage> {
                         ),
                         style: const TextStyle(
                           fontFamily: 'monospace',
+                          fontFamilyFallback: AppTheme.monospaceFallback,
                           fontSize: 13,
                         ),
                       ),

@@ -5,7 +5,15 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 final secureStorageServiceProvider = Provider((ref) => SecureStorageService());
 
 class SecureStorageService {
-  final _storage = const FlutterSecureStorage();
+  /// iOS: the default (`unlocked`) makes every read fail while the phone is
+  /// locked, so a sync finishing on a locked phone would reload all accounts
+  /// without cookies. Existing items keep working: the plugin searches all
+  /// accessibility levels. `this_device` keeps credentials out of backups.
+  final _storage = const FlutterSecureStorage(
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+  );
 
   static const _activeAccountIdKey = 'active_account_id';
 
@@ -68,9 +76,8 @@ class SecureStorageService {
   Future<void> deleteAllCookies() async {
     try {
       final allValues = await _storage.readAll();
-      for (final key in allValues.keys.where(
-        (key) => key.startsWith('cookie_'),
-      )) {
+      for (final key
+          in allValues.keys.where((key) => key.startsWith('cookie_')).toList()) {
         await _storage.delete(key: key);
       }
     } catch (e, s) {

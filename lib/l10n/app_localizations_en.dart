@@ -243,6 +243,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get no_auth_token_found => 'No auth_token found';
 
   @override
+  String login_cookies_incomplete(String names) {
+    return 'Login is not finished yet. Missing: $names';
+  }
+
+  @override
   String get found_auth_token_last_check => 'Auth Token found in last check';
 
   @override
@@ -750,6 +755,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get open_in_app => 'Open in App';
 
   @override
+  String get x_app_not_installed => 'The X app is not installed.';
+
+  @override
   String get browser_via_screen_name => 'Browser (via Screen Name)';
 
   @override
@@ -988,6 +996,23 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get sync_rate_limit_ready =>
       'Rate limit reset. Resume sync when ready.';
+
+  @override
+  String get sync_rate_limit_reset_notification_text =>
+      'The rate limit has reset. Open Autonitor to continue syncing.';
+
+  @override
+  String get sync_keep_open_ios =>
+      'Keep Autonitor open while it syncs. If you leave the app, the sync may pause until you return.';
+
+  @override
+  String get sync_suspended_notification_text =>
+      'iOS paused the sync. Open Autonitor to continue.';
+
+  @override
+  String sync_rate_limited_until(String time) {
+    return 'Rate limited until $time';
+  }
 
   @override
   String get sync_mode_title => 'Sync mode';

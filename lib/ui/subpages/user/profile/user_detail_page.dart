@@ -22,6 +22,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:autonitor/providers/history_provider.dart';
 import 'package:autonitor/providers/search_provider.dart';
+import 'package:autonitor/theme/app_theme.dart';
 part 'user_detail_page_utils.dart';
 part 'user_detail_page_logic.dart';
 part 'user_detail_page_header_widgets.dart';
@@ -168,11 +169,16 @@ class _UserDetailPageState extends ConsumerState<UserDetailPage>
             child: Material(
               color: Colors.black.withValues(alpha: 0.45),
               shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
               child: PopupMenuButton<String>(
-                icon: const Icon(Icons.more_horiz, color: Colors.white, size: 20),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                 offset: const Offset(0, 40),
+                child: const SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: Center(
+                    child: Icon(Icons.more_horiz, color: Colors.white, size: 20),
+                  ),
+                ),
                 onSelected: (value) {
                   if (value == 'compare') {
                     _showLatestDiff(context);

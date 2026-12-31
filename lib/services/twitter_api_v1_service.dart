@@ -279,6 +279,8 @@ class TwitterApiV1Service {
         }
         await Future.delayed(_retryDelay);
         continue;
+      } on NativeTransportUnavailable {
+        rethrow; // 库缺失，重试没有意义
       } catch (e) {
         _log(
           "Unknown error fetching $listTypeLogName (Attempt $attempt): $e. Retrying in ${_retryDelay.inSeconds}s...",

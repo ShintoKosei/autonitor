@@ -102,7 +102,10 @@ Widget _buildNetworkSection(
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   decoration: InputDecoration(
                     labelText: l10n.remote_fastapi_service_url,
-                    hintText: 'http://127.0.0.1:8000/fetch',
+                    // On iOS 127.0.0.1 is the phone, which cannot run the server.
+                    hintText: Platform.isIOS
+                        ? 'http://192.168.1.2:8000/fetch'
+                        : 'http://127.0.0.1:8000/fetch',
                     filled: true,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),

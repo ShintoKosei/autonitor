@@ -201,6 +201,17 @@ class AppDatabase extends _$AppDatabase {
     'CREATE INDEX IF NOT EXISTS idx_media_history_url ON media_history (remote_url)',
   ];
 
+  /// 从反向补丁里回填旧用户名；v8 迁移和恢复旧备份共用。
+  static const String screenNameHistoryBackfillSql = '''
+INSERT INTO screen_name_history (owner_id, user_id, screen_name, changed_at)
+SELECT owner_id, user_id, json_extract(reverse_diff_json, '\$.screen_name'), timestamp
+FROM follow_users_history
+WHERE CASE WHEN json_valid(reverse_diff_json)
+           THEN json_type(reverse_diff_json, '\$.screen_name') = 'text'
+           ELSE 0 END
+  AND json_extract(reverse_diff_json, '\$.screen_name') <> ''
+''';
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (Migrator m) async {
@@ -245,15 +256,7 @@ class AppDatabase extends _$AppDatabase {
       if (from < 8) {
         await m.createTable(screenNameHistory);
         // 从已有的反向补丁里回填：补丁里的 screen_name 就是改名前的旧用户名。
-        await customStatement('''
-INSERT INTO screen_name_history (owner_id, user_id, screen_name, changed_at)
-SELECT owner_id, user_id, json_extract(reverse_diff_json, '\$.screen_name'), timestamp
-FROM follow_users_history
-WHERE CASE WHEN json_valid(reverse_diff_json)
-           THEN json_type(reverse_diff_json, '\$.screen_name') = 'text'
-           ELSE 0 END
-  AND json_extract(reverse_diff_json, '\$.screen_name') <> ''
-''');
+        await customStatement(screenNameHistoryBackfillSql);
         for (final sql in _indexStatements.skip(9).take(2)) {
           await customStatement(sql);
         }
@@ -1093,9 +1096,13 @@ class HistoryCompareResult {
 
 LazyDatabase _openConnection() {
   return LazyDatabase(() async {
-    final dbFolder = await getApplicationSupportDirectory();
-    await Directory(dbFolder.path).create(recursive: true);
-    final file = File(p.join(dbFolder.path, 'autonitor_data.db'));
+    final file = await appDatabaseFile();
+    await file.parent.create(recursive: true);
     return NativeDatabase(file);
   });
+}
+
+Future<File> appDatabaseFile() async {
+  final dbFolder = await getApplicationSupportDirectory();
+  return File(p.join(dbFolder.path, 'autonitor_data.db'));
 }
