@@ -4,6 +4,7 @@ import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:autonitor/models/sync_schedule.dart';
 import 'package:autonitor/providers/auth_provider.dart';
 import 'package:autonitor/services/scheduled_sync_service.dart';
+import 'package:autonitor/ui/components/dual_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -57,7 +58,9 @@ class _ScheduledSyncPageState extends ConsumerState<ScheduledSyncPage>
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.battery_opt_dialog_title),
-        content: Text(l10n.battery_opt_dialog_body),
+        content: Text(
+          '${l10n.battery_opt_dialog_body}\n\n${l10n.oem_autostart_hint}',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -173,8 +176,8 @@ class _ScheduledSyncPageState extends ConsumerState<ScheduledSyncPage>
     final cs = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.scheduled_sync)),
+    return DualScaffold(
+      title: l10n.scheduled_sync,
       body: scheduleAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
@@ -222,6 +225,31 @@ class _ScheduledSyncPageState extends ConsumerState<ScheduledSyncPage>
                         }
                       },
                     ),
+                    if (Platform.isAndroid) ...[
+                      const Divider(height: 1),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 16,
+                              color: cs.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                l10n.oem_autostart_hint,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     if (loaded.lastRunAt != null) ...[
                       const Divider(height: 1),
                       ListTile(

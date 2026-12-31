@@ -1,5 +1,6 @@
 import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:autonitor/providers/commits_provider.dart';
+import 'package:autonitor/ui/components/dual_ui.dart';
 import 'package:autonitor/services/database.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -55,38 +56,19 @@ class _CommitsPageState extends ConsumerState<CommitsPage> {
         .map((l) => l.runId)
         .toList();
 
-    return Scaffold(
-      appBar: _selectMode
-          ? AppBar(
-              leading: IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: _exitSelect,
+    return DualScaffold(
+      title: _selectMode ? l10n.selected_count(_selected.length) : 'History Commits',
+      onBack: _selectMode ? _exitSelect : null,
+      actions: _selectMode
+          ? [
+              DualIconButton(
+                tooltip: l10n.select_all,
+                icon: Icons.select_all_rounded,
+                onPressed: () => setState(() => _selected.addAll(selectable)),
               ),
-              title: Text(l10n.selected_count(_selected.length)),
-              actions: [
-                IconButton(
-                  tooltip: l10n.select_all,
-                  icon: const Icon(Icons.select_all),
-                  onPressed: () => setState(() => _selected.addAll(selectable)),
-                ),
-              ],
-            )
-          : AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('History Commits'),
-            Text(
-              activeAccountId,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: colorScheme.outline,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-      bottomNavigationBar: _selectMode ? _buildSelectionBar(context, viewing) : null,
+            ]
+          : const [],
+      bottomBar: _selectMode ? _buildSelectionBar(context, viewing) : null,
       body: Column(
         children: [
           if (viewing != null) _buildViewingBanner(context, viewing),

@@ -6,7 +6,9 @@ import 'package:autonitor/models/twitter_user.dart';
 import 'package:autonitor/providers/media_provider.dart';
 import 'package:autonitor/repositories/history_repository.dart';
 import 'package:autonitor/services/log_service.dart';
+import 'package:autonitor/ui/components/dual_ui.dart';
 import 'package:autonitor/ui/components/full_screen_image_viewer.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:autonitor/ui/components/profile_change_card.dart';
 import 'package:autonitor/ui/subpages/user/user_history_page.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -135,17 +137,30 @@ class _UserDetailPageState extends ConsumerState<UserDetailPage>
           Positioned(
             top: topPadding + 8,
             left: 12,
-            child: Material(
-              color: Colors.black.withValues(alpha: 0.45),
-              shape: const CircleBorder(),
-              child: IconButton(
-                icon: const Icon(Icons.arrow_back, color: Colors.white),
-                onPressed: () => Navigator.maybePop(context),
-                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                padding: EdgeInsets.zero,
-                iconSize: 20,
-              ),
-            ),
+            child: AppUiStyleScope.isMiuix(context)
+                ? MiuixGlassIconButton(
+                    onPressed: () => Navigator.maybePop(context),
+                    size: 38,
+                    child: const Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                  )
+                : Material(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    shape: const CircleBorder(),
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_back, color: Colors.white),
+                      onPressed: () => Navigator.maybePop(context),
+                      constraints: const BoxConstraints.tightFor(
+                        width: 36,
+                        height: 36,
+                      ),
+                      padding: EdgeInsets.zero,
+                      iconSize: 20,
+                    ),
+                  ),
           ),
           Positioned(
             top: topPadding + 8,

@@ -78,5 +78,20 @@ void main() {
 
       expect(restored.mediaSaveScope, MediaSaveScope.all);
     });
+
+    test('defaults uiStyle to miuix and round-trips trustedCircleHandles', () {
+      final defaults = AppSettings();
+      expect(defaults.uiStyle, UiStyle.miuix);
+
+      final custom = AppSettings(
+        uiStyle: UiStyle.material,
+        mediaSaveScope: MediaSaveScope.trustedCircle,
+        trustedCircleHandles: const ['@Alice', 'bob', ''],
+      );
+      final restored = AppSettings.fromJson(custom.toJson());
+      expect(restored.uiStyle, UiStyle.material);
+      expect(restored.mediaSaveScope, MediaSaveScope.trustedCircle);
+      expect(restored.trustedCircleHandles, equals(['Alice', 'bob']));
+    });
   });
 }

@@ -343,7 +343,7 @@ class SearchPageState extends ConsumerState<SearchPage>
     }
 
     return ListView(
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.only(bottom: 110),
       children: [
         wrapCentered(
           Padding(
@@ -538,7 +538,7 @@ class SearchPageState extends ConsumerState<SearchPage>
         return ListView.builder(
           scrollCacheExtent: ScrollCacheExtent.pixels(8000.0), controller: _scrollController,
           itemCount: itemCount,
-          padding: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsets.only(bottom: 110),
           itemBuilder: (context, index) {
             if (index == users.length) {
               return const Center(

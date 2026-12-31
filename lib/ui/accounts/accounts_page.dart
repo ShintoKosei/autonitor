@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/auth_provider.dart';
 import '../../l10n/app_localizations.dart';
+import '../components/dual_ui.dart';
 import '../../models/account.dart';
 import '../../services/log_service.dart';
 
@@ -318,19 +319,18 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     final bool useSideNav =
         widget.useSideNav || MediaQuery.of(context).size.width >= 640;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.accounts),
-        actions: [
-          if (accounts.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Refresh All Profiles',
-              onPressed: _isRefreshing ? null : _refreshAllAccounts,
-            ),
-          const SizedBox(width: 8),
-        ],
-      ),
+    final isMiuix = AppUiStyleScope.isMiuix(context);
+    return DualScaffold(
+      title: l10n.accounts,
+      showBackButton: false,
+      actions: [
+        if (accounts.isNotEmpty)
+          DualIconButton(
+            icon: Icons.refresh_rounded,
+            tooltip: 'Refresh All Profiles',
+            onPressed: _isRefreshing ? null : _refreshAllAccounts,
+          ),
+      ],
       body: accounts.isEmpty
           ? Center(
               child: Column(
@@ -382,10 +382,13 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                 );
               },
             ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _navigateAndAddAccount(context),
-        tooltip: l10n.new_account,
-        child: const Icon(Icons.add),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: isMiuix ? 72 : 0),
+        child: DualSyncFab(
+          onPressed: () => _navigateAndAddAccount(context),
+          tooltip: l10n.new_account,
+          icon: Icons.add_rounded,
+        ),
       ),
     );
   }

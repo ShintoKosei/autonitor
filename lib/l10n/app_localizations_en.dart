@@ -1222,4 +1222,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get weekday_sun => 'Sun';
+
+  @override
+  String get ui_style => 'UI Style';
+
+  @override
+  String get ui_style_miuix => 'Miuix (HyperOS 4 Liquid Glass)';
+
+  @override
+  String get ui_style_material => 'Material 3';
+
+  @override
+  String get media_save_trusted_circle =>
+      'Trusted Circle (seed accounts + local accounts union)';
+
+  @override
+  String get trusted_circle_handles => 'Trusted Circle Seed Accounts';
+
+  @override
+  String get trusted_circle_handles_hint =>
+      'Save media for accounts followed by any local account or the seed accounts below (7-day cache, max 10)';
+
+  @override
+  String get trusted_circle_add_handle => 'Add account';
+
+  @override
+  String get trusted_circle_limit_hint =>
+      'Enter screen name without @ (max 10)';
+
+  @override
+  String get oem_autostart_hint =>
+      'Tip: On ColorOS, HyperOS, OriginOS, etc., please also enable \"Auto-start\" and \"Allow background high power usage\" in system settings so background sync wakes reliably when closed.';
 }

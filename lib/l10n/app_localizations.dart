@@ -2333,6 +2333,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sun'**
   String get weekday_sun;
+
+  /// No description provided for @ui_style.
+  ///
+  /// In en, this message translates to:
+  /// **'UI Style'**
+  String get ui_style;
+
+  /// No description provided for @ui_style_miuix.
+  ///
+  /// In en, this message translates to:
+  /// **'Miuix (HyperOS 4 Liquid Glass)'**
+  String get ui_style_miuix;
+
+  /// No description provided for @ui_style_material.
+  ///
+  /// In en, this message translates to:
+  /// **'Material 3'**
+  String get ui_style_material;
+
+  /// No description provided for @media_save_trusted_circle.
+  ///
+  /// In en, this message translates to:
+  /// **'Trusted Circle (seed accounts + local accounts union)'**
+  String get media_save_trusted_circle;
+
+  /// No description provided for @trusted_circle_handles.
+  ///
+  /// In en, this message translates to:
+  /// **'Trusted Circle Seed Accounts'**
+  String get trusted_circle_handles;
+
+  /// No description provided for @trusted_circle_handles_hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Save media for accounts followed by any local account or the seed accounts below (7-day cache, max 10)'**
+  String get trusted_circle_handles_hint;
+
+  /// No description provided for @trusted_circle_add_handle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add account'**
+  String get trusted_circle_add_handle;
+
+  /// No description provided for @trusted_circle_limit_hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter screen name without @ (max 10)'**
+  String get trusted_circle_limit_hint;
+
+  /// No description provided for @oem_autostart_hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tip: On ColorOS, HyperOS, OriginOS, etc., please also enable \"Auto-start\" and \"Allow background high power usage\" in system settings so background sync wakes reliably when closed.'**
+  String get oem_autostart_hint;
 }
 
 class _AppLocalizationsDelegate

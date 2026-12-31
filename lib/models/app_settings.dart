@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 enum AvatarQuality { low, high }
 
-enum MediaSaveScope { all, followingOnly, mutualOnly }
+enum MediaSaveScope { all, followingOnly, mutualOnly, trustedCircle }
+
+enum UiStyle { miuix, material }
 
 enum HistoryStrategy { saveAll, saveLatest, saveLastN }
 
@@ -50,12 +52,14 @@ class AppSettings {
   final Locale? locale;
   final ThemeMode themeMode;
   final ThemeColor theme;
+  final UiStyle uiStyle;
   final String apiRequestMode;
   final String remoteFastApiUrl;
   final String fastApiApiKey;
   final bool saveAvatarHistory;
   final bool saveBannerHistory;
   final MediaSaveScope mediaSaveScope;
+  final List<String> trustedCircleHandles;
   final SyncFetchMode syncFetchMode;
   final AvatarQuality avatarQuality;
   final HistoryStrategy historyStrategy;
@@ -69,6 +73,7 @@ class AppSettings {
     this.saveAvatarHistory = true,
     this.saveBannerHistory = false,
     this.mediaSaveScope = MediaSaveScope.all,
+    this.trustedCircleHandles = const [],
     this.syncFetchMode = SyncFetchMode.fast,
     this.avatarQuality = AvatarQuality.low,
     this.historyStrategy = HistoryStrategy.saveAll,
@@ -76,6 +81,7 @@ class AppSettings {
     this.customGqlQueryIds = const {},
     this.gqlQueryIdSource = QueryIdSource.apiDocument,
     this.theme = ThemeColor.defaultThemeColor,
+    this.uiStyle = UiStyle.miuix,
     this.apiRequestMode = 'dio',
     this.remoteFastApiUrl = '',
     this.fastApiApiKey = '',
@@ -85,9 +91,11 @@ class AppSettings {
     Object? locale = _localeNotProvided,
     ThemeMode? themeMode,
     ThemeColor? theme,
+    UiStyle? uiStyle,
     bool? saveAvatarHistory,
     bool? saveBannerHistory,
     MediaSaveScope? mediaSaveScope,
+    List<String>? trustedCircleHandles,
     SyncFetchMode? syncFetchMode,
     AvatarQuality? avatarQuality,
     HistoryStrategy? historyStrategy,
@@ -104,9 +112,11 @@ class AppSettings {
           : locale as Locale?,
       themeMode: themeMode ?? this.themeMode,
       theme: theme ?? this.theme,
+      uiStyle: uiStyle ?? this.uiStyle,
       saveAvatarHistory: saveAvatarHistory ?? this.saveAvatarHistory,
       saveBannerHistory: saveBannerHistory ?? this.saveBannerHistory,
       mediaSaveScope: mediaSaveScope ?? this.mediaSaveScope,
+      trustedCircleHandles: trustedCircleHandles ?? this.trustedCircleHandles,
       syncFetchMode: syncFetchMode ?? this.syncFetchMode,
       avatarQuality: avatarQuality ?? this.avatarQuality,
       historyStrategy: historyStrategy ?? this.historyStrategy,
@@ -124,9 +134,11 @@ class AppSettings {
     'countryCode': locale?.countryCode,
     'themeMode': themeMode.name,
     'theme': theme.name,
+    'uiStyle': uiStyle.name,
     'saveAvatarHistory': saveAvatarHistory,
     'saveBannerHistory': saveBannerHistory,
     'mediaSaveScope': mediaSaveScope.name,
+    'trustedCircleHandles': trustedCircleHandles,
     'syncFetchMode': syncFetchMode.name,
     'avatarQuality': avatarQuality.toString().split('.').last,
     'historyStrategy': historyStrategy.toString().split('.').last,
@@ -160,6 +172,10 @@ class AppSettings {
         ThemeColor.values,
         defaultSettings.theme,
       ),
+      uiStyle: (json['uiStyle'] as String?).toEnum(
+        UiStyle.values,
+        defaultSettings.uiStyle,
+      ),
       saveAvatarHistory:
           json['saveAvatarHistory'] as bool? ??
           defaultSettings.saveAvatarHistory,
@@ -170,6 +186,13 @@ class AppSettings {
         MediaSaveScope.values,
         defaultSettings.mediaSaveScope,
       ),
+      trustedCircleHandles:
+          (json['trustedCircleHandles'] as List?)
+              ?.map((e) => e.toString().trim().replaceFirst(RegExp(r'^@+'), ''))
+              .where((e) => e.isNotEmpty)
+              .take(10)
+              .toList() ??
+          const [],
       syncFetchMode: (json['syncFetchMode'] as String?).toEnum(
         SyncFetchMode.values,
         defaultSettings.syncFetchMode,

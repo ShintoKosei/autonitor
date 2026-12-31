@@ -1358,5 +1358,14 @@
   "weekday_thu": "Thu",
   "weekday_fri": "Fri",
   "weekday_sat": "Sat",
-  "weekday_sun": "Sun"
+  "weekday_sun": "Sun",
+  "ui_style": "UI Style",
+  "ui_style_miuix": "Miuix (HyperOS 4 Liquid Glass)",
+  "ui_style_material": "Material 3",
+  "media_save_trusted_circle": "Trusted Circle (seed accounts + local accounts union)",
+  "trusted_circle_handles": "Trusted Circle Seed Accounts",
+  "trusted_circle_handles_hint": "Save media for accounts followed by any local account or the seed accounts below (7-day cache, max 10)",
+  "trusted_circle_add_handle": "Add account",
+  "trusted_circle_limit_hint": "Enter screen name without @ (max 10)",
+  "oem_autostart_hint": "Tip: On ColorOS, HyperOS, OriginOS, etc., please also enable \"Auto-start\" and \"Allow background high power usage\" in system settings so background sync wakes reliably when closed."
 }

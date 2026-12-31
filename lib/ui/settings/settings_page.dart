@@ -23,6 +23,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import '../../models/sync_schedule.dart';
 import '../../services/scheduled_sync_service.dart';
+import '../components/dual_ui.dart';
 import 'subpages/scheduled_sync_page.dart';
 
 // 引入拆分后的各个部分
@@ -108,8 +109,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final l10n = AppLocalizations.of(context)!;
     final settingsValue = ref.watch(settingsProvider);
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.settings)),
+    return DualScaffold(
+      title: l10n.settings,
+      showBackButton: false,
       body: settingsValue.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stackTrace) => Center(
@@ -127,6 +129,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           }
 
           return ListView(
+            padding: EdgeInsets.only(
+              bottom: AppUiStyleScope.isMiuix(context) ? 110 : 24,
+            ),
             children: [
               // 1. General Section
               _buildGeneralSection(context, ref, settings, l10n),

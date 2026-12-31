@@ -59,6 +59,7 @@ Widget _buildStorageSection(
           MediaSaveScope.all: l10n.media_save_all,
           MediaSaveScope.followingOnly: l10n.media_save_following_only,
           MediaSaveScope.mutualOnly: l10n.media_save_mutual_only,
+          MediaSaveScope.trustedCircle: l10n.media_save_trusted_circle,
         },
         onChanged: (value) {
           if (value != null) {
@@ -66,6 +67,81 @@ Widget _buildStorageSection(
           }
         },
       ),
+      if (settings.mediaSaveScope == MediaSaveScope.trustedCircle)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.trusted_circle_handles_hint,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final handle in settings.trustedCircleHandles)
+                    InputChip(
+                      label: Text('@$handle'),
+                      onDeleted: () {
+                        final next = List<String>.from(
+                          settings.trustedCircleHandles,
+                        )..remove(handle);
+                        ref
+                            .read(settingsProvider.notifier)
+                            .updateTrustedCircleHandles(next);
+                      },
+                    ),
+                  if (settings.trustedCircleHandles.length < 10)
+                    ActionChip(
+                      avatar: const Icon(Icons.add, size: 16),
+                      label: Text(l10n.trusted_circle_add_handle),
+                      onPressed: () async {
+                        final ctrl = TextEditingController();
+                        final added = await showDialog<String>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: Text(l10n.trusted_circle_handles),
+                            content: TextField(
+                              controller: ctrl,
+                              autofocus: true,
+                              decoration: InputDecoration(
+                                prefixText: '@',
+                                hintText: 'username',
+                                helperText: l10n.trusted_circle_limit_hint,
+                              ),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: Text(l10n.cancel),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(ctx, ctrl.text),
+                                child: Text(l10n.save),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (added != null && added.trim().isNotEmpty) {
+                          ref
+                              .read(settingsProvider.notifier)
+                              .updateTrustedCircleHandles([
+                                ...settings.trustedCircleHandles,
+                                added,
+                              ]);
+                        }
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
     ],
   );
 }

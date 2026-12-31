@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:autonitor/models/history_snapshot.dart';
 import 'package:autonitor/ui/components/profile_change_card.dart';
+import 'package:autonitor/ui/components/dual_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,23 +64,8 @@ class _UserHistoryPageState extends ConsumerState<UserHistoryPage> {
     final l10n = AppLocalizations.of(context)!;
     final userId = widget.user.restId;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(l10n.user_history_page_title),
-            const SizedBox(height: 2),
-            Text(
-              '@${widget.user.screenName}',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return DualScaffold(
+      title: '${l10n.user_history_page_title} · @${widget.user.screenName}',
       body: Builder(
         builder: (context) {
           const loadingWidget = Center(child: CircularProgressIndicator());

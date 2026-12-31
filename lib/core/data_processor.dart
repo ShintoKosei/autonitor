@@ -12,6 +12,7 @@ import '../services/twitter_api_service.dart';
 import '../services/twitter_api_v1_service.dart';
 import '../models/app_settings.dart';
 import '../services/image_history_service.dart';
+import '../services/trusted_circle_service.dart';
 import '../repositories/account_repository.dart';
 import '../providers/x_client_transaction_provider.dart';
 import '../providers/graphql_queryid_provider.dart';
@@ -292,11 +293,25 @@ class DataProcessor {
       await _checkPauseCallback();
 
       _onProgress(const SyncProgress(stage: SyncStage.downloadingMedia));
+      Set<String> trustedCircleIds = const {};
+      if (_settings.mediaSaveScope == MediaSaveScope.trustedCircle) {
+        trustedCircleIds = await TrustedCircleService.resolveTrustedCircleIds(
+          database: _database,
+          apiV1: _apiServiceV1,
+          cookie: _ownerCookie,
+          seedHandles: _settings.trustedCircleHandles,
+          apiRequestMode: _settings.apiRequestMode,
+          cffiUrl: _settings.remoteFastApiUrl,
+          cffiApiKey: _settings.fastApiApiKey,
+          log: _log,
+        );
+      }
       final mediaResult = await _mediaProcessor.processMedia(
         newUsers: networkData.uniqueUsers,
         oldRelations: oldRelationsMap,
         followerIds: networkData.followerIds,
         followingIds: networkData.followingIds,
+        trustedCircleIds: trustedCircleIds,
       );
       _log("Finished downloading ${mediaResult.newDownloadCount} images.");
 

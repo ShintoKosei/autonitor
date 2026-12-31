@@ -50,6 +50,32 @@ class SettingsNotifier extends StateNotifier<AsyncValue<AppSettings>> {
     await _settingsService.saveSettings(normalized);
   }
 
+  Future<void> updateUiStyle(UiStyle style) async {
+    final currentState = state;
+    if (currentState is! AsyncData<AppSettings>) return;
+    final newState = currentState.value.copyWith(uiStyle: style);
+    state = AsyncValue.data(newState);
+    await _settingsService.saveSettings(newState);
+  }
+
+  Future<void> updateTrustedCircleHandles(List<String> handles) async {
+    final currentState = state;
+    if (currentState is! AsyncData<AppSettings>) return;
+    final seen = <String>{};
+    final cleaned = <String>[];
+    for (final raw in handles) {
+      final h = raw.trim().replaceFirst(RegExp(r'^@+'), '');
+      if (h.isEmpty) continue;
+      if (seen.add(h.toLowerCase())) {
+        cleaned.add(h);
+        if (cleaned.length >= 10) break;
+      }
+    }
+    final newState = currentState.value.copyWith(trustedCircleHandles: cleaned);
+    state = AsyncValue.data(newState);
+    await _settingsService.saveSettings(newState);
+  }
+
   Future<void> updateCustomGqlQueryId(
     String operationName,
     String newQueryId,

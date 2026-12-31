@@ -1196,6 +1196,35 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get weekday_sun => '周日';
+
+  @override
+  String get ui_style => '界面风格';
+
+  @override
+  String get ui_style_miuix => 'Miuix（HyperOS 4 液态玻璃）';
+
+  @override
+  String get ui_style_material => 'Material 3';
+
+  @override
+  String get media_save_trusted_circle => '熟人圈子（种子账号 + 本机多账号并集）';
+
+  @override
+  String get trusted_circle_handles => '熟人种子账号';
+
+  @override
+  String get trusted_circle_handles_hint =>
+      '保存本机所有账号关注者，以及下方种子账号关注的用户的媒体（缓存 7 天，最多 10 人）';
+
+  @override
+  String get trusted_circle_add_handle => '添加账号';
+
+  @override
+  String get trusted_circle_limit_hint => '输入不含 @ 的用户名，最多 10 个';
+
+  @override
+  String get oem_autostart_hint =>
+      '提示：ColorOS / HyperOS / OriginOS 等国产 ROM 除忽略电池优化外，还需在系统设置中手动开启「自启动」与「允许后台高耗电」，才能在关闭软件后稳定唤醒刷新。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -2390,4 +2419,33 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get weekday_sun => '週日';
+
+  @override
+  String get ui_style => '介面風格';
+
+  @override
+  String get ui_style_miuix => 'Miuix（HyperOS 4 液態玻璃）';
+
+  @override
+  String get ui_style_material => 'Material 3';
+
+  @override
+  String get media_save_trusted_circle => '熟人圈子（種子帳號 + 本機多帳號聯集）';
+
+  @override
+  String get trusted_circle_handles => '熟人種子帳號';
+
+  @override
+  String get trusted_circle_handles_hint =>
+      '儲存本機所有帳號關注者，以及下方種子帳號關注的使用者的媒體（快取 7 天，最多 10 人）';
+
+  @override
+  String get trusted_circle_add_handle => '新增帳號';
+
+  @override
+  String get trusted_circle_limit_hint => '輸入不含 @ 的使用者名稱，最多 10 個';
+
+  @override
+  String get oem_autostart_hint =>
+      '提示：ColorOS / HyperOS / OriginOS 等國產 ROM 除忽略電池最佳化外，還需在系統設定中手動開啟「自啟動」與「允許背景高耗電」，才能在關閉軟體後穩定喚醒重新整理。';
 }

@@ -447,4 +447,49 @@ class TwitterApiV1Service {
         .map((user) => Map<String, dynamic>.from(user))
         .toList();
   }
+
+  /// Fetches up to 5000 following user IDs for a seed account (`friends/ids.json`).
+  Future<List<String>> getFriendIdsByScreenName(
+    String screenName,
+    String cookie, {
+    required String apiRequestMode,
+    String? cffiUrl,
+    String? cffiApiKey,
+  }) async {
+    final csrfToken = _parseCsrfToken(cookie);
+    if (csrfToken == null) {
+      throw Exception('CSRF token (ct0) not found in cookie.');
+    }
+    final response = await _executeRequest(
+      endpoint: 'https://api.x.com/1.1/friends/ids.json',
+      queryParameters: {
+        'screen_name': screenName,
+        'stringify_ids': 'true',
+        'count': '5000',
+      },
+      headers: {
+        'authorization':
+            'Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA',
+        'Cookie': cookie,
+        'x-csrf-token': csrfToken,
+        'x-twitter-active-user': 'yes',
+        'x-twitter-auth-type': 'OAuth2Session',
+        'x-twitter-client-language': 'en',
+        'User-Agent':
+            'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36',
+        'Referer': 'https://x.com/',
+      },
+      apiRequestMode: apiRequestMode,
+      cffiUrl: cffiUrl,
+      cffiApiKey: cffiApiKey,
+    );
+    if (response.statusCode != 200 || response.data is! Map) {
+      throw Exception(
+        'V1 friends/ids failed for @$screenName: status ${response.statusCode}',
+      );
+    }
+    final ids = (response.data as Map)['ids'];
+    if (ids is! List) return const [];
+    return ids.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+  }
 }

@@ -12,6 +12,7 @@ import 'package:autonitor/providers/auth_provider.dart';
 import 'package:autonitor/providers/report_providers.dart';
 import 'package:autonitor/providers/media_provider.dart';
 import 'package:autonitor/ui/subpages/user/profile/user_detail_page.dart';
+import 'package:autonitor/ui/components/dual_ui.dart';
 import 'package:autonitor/ui/components/user_avatar.dart';
 import 'package:autonitor/models/app_settings.dart';
 import 'package:autonitor/providers/settings_provider.dart';
@@ -36,121 +37,121 @@ class _HomePageState extends ConsumerState<HomePage> {
     final activeAccount = ref.watch(activeAccountProvider);
     final authState = ref.watch(activeAccountStateProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.app_title),
-        actions: activeAccount == null
-            ? null
-            : [
-                Builder(
-                  builder: (ctx) {
-                    final compareMode = ref.watch(homeCompareModeProvider);
-                    final cs = Theme.of(ctx).colorScheme;
-                    return PopupMenuButton<String>(
-                      icon: Icon(
-                        Icons.compare_arrows_rounded,
-                        color: compareMode.isCompareMode ? cs.primary : null,
-                      ),
-                      tooltip: l10n.compare_with_latest,
-                      position: PopupMenuPosition.under,
-                      constraints: const BoxConstraints(
-                        minWidth: 230,
-                        maxWidth: 320,
-                      ),
-                      onSelected: (value) async {
-                        final notifier = ref.read(
-                          homeCompareModeProvider.notifier,
+    final isMiuix = AppUiStyleScope.isMiuix(context);
+    return DualScaffold(
+      title: l10n.app_title,
+      showBackButton: false,
+      actions: activeAccount == null
+          ? const []
+          : [
+              Builder(
+                builder: (ctx) {
+                  final compareMode = ref.watch(homeCompareModeProvider);
+                  final cs = Theme.of(ctx).colorScheme;
+                  return PopupMenuButton<String>(
+                    icon: Icon(
+                      Icons.compare_arrows_rounded,
+                      color: compareMode.isCompareMode ? cs.primary : null,
+                    ),
+                    tooltip: l10n.compare_with_latest,
+                    position: PopupMenuPosition.under,
+                    constraints: const BoxConstraints(
+                      minWidth: 230,
+                      maxWidth: 320,
+                    ),
+                    onSelected: (value) async {
+                      final notifier = ref.read(
+                        homeCompareModeProvider.notifier,
+                      );
+                      if (value == 'full') {
+                        notifier.state = const HomeCompareMode.full();
+                      } else if (value == 'last') {
+                        notifier.state = const HomeCompareMode.lastSnapshot();
+                      } else if (value == 'pick') {
+                        await _pickSnapshotToCompare(ctx, activeAccount.id);
+                      }
+                    },
+                    itemBuilder: (ctx) {
+                      Widget buildItem(
+                        String text, {
+                        required bool selected,
+                        IconData? trailingIcon,
+                      }) {
+                        return Row(
+                          children: [
+                            Icon(
+                              selected ? Icons.check_rounded : trailingIcon,
+                              size: 18,
+                              color: selected
+                                  ? cs.primary
+                                  : cs.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                text,
+                                softWrap: true,
+                                style: Theme.of(ctx).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      fontWeight: selected
+                                          ? FontWeight.w600
+                                          : FontWeight.normal,
+                                    ),
+                              ),
+                            ),
+                          ],
                         );
-                        if (value == 'full') {
-                          notifier.state = const HomeCompareMode.full();
-                        } else if (value == 'last') {
-                          notifier.state = const HomeCompareMode.lastSnapshot();
-                        } else if (value == 'pick') {
-                          await _pickSnapshotToCompare(ctx, activeAccount.id);
-                        }
-                      },
-                      itemBuilder: (ctx) {
-                        Widget buildItem(
-                          String text, {
-                          required bool selected,
-                          IconData? trailingIcon,
-                        }) {
-                          return Row(
-                            children: [
-                              Icon(
-                                selected ? Icons.check_rounded : trailingIcon,
-                                size: 18,
-                                color: selected
-                                    ? cs.primary
-                                    : cs.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  text,
-                                  softWrap: true,
-                                  style: Theme.of(ctx).textTheme.bodyMedium
-                                      ?.copyWith(
-                                        fontWeight: selected
-                                            ? FontWeight.w600
-                                            : FontWeight.normal,
-                                      ),
-                                ),
-                              ),
-                            ],
-                          );
-                        }
+                      }
 
-                        return [
-                          PopupMenuItem(
-                            value: 'full',
-                            child: buildItem(
-                              l10n.compare_mode_full,
-                              selected: !compareMode.isCompareMode,
-                            ),
+                      return [
+                        PopupMenuItem(
+                          value: 'full',
+                          child: buildItem(
+                            l10n.compare_mode_full,
+                            selected: !compareMode.isCompareMode,
                           ),
-                          PopupMenuItem(
-                            value: 'last',
-                            child: buildItem(
-                              l10n.compare_mode_last,
-                              selected:
-                                  compareMode.isCompareMode &&
-                                  compareMode.targetRunId == null,
-                            ),
-                          ),
-                          PopupMenuItem(
-                            value: 'pick',
-                            child: buildItem(
-                              l10n.compare_mode_pick,
-                              selected:
-                                  compareMode.isCompareMode &&
-                                  compareMode.targetRunId != null,
-                              trailingIcon: Icons.history_rounded,
-                            ),
-                          ),
-                        ];
-                      },
-                    );
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.history_rounded),
-                  tooltip: l10n.all_db_history,
-                  onPressed: () {
-                    final cache = ref.read(cacheProvider).valueOrNull;
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => CommitsPage(
-                          lastRunId: cache?.lastRunId ?? '',
-                          lastUpdateTime: cache?.lastUpdateTime,
-                          activeAccountId: activeAccount.id,
                         ),
+                        PopupMenuItem(
+                          value: 'last',
+                          child: buildItem(
+                            l10n.compare_mode_last,
+                            selected:
+                                compareMode.isCompareMode &&
+                                compareMode.targetRunId == null,
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'pick',
+                          child: buildItem(
+                            l10n.compare_mode_pick,
+                            selected:
+                                compareMode.isCompareMode &&
+                                compareMode.targetRunId != null,
+                            trailingIcon: Icons.history_rounded,
+                          ),
+                        ),
+                      ];
+                    },
+                  );
+                },
+              ),
+              DualIconButton(
+                icon: Icons.history_rounded,
+                tooltip: l10n.all_db_history,
+                onPressed: () {
+                  final cache = ref.read(cacheProvider).valueOrNull;
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => CommitsPage(
+                        lastRunId: cache?.lastRunId ?? '',
+                        lastUpdateTime: cache?.lastUpdateTime,
+                        activeAccountId: activeAccount.id,
                       ),
-                    );
-                  },
-                ),
-              ],
-      ),
+                    ),
+                  );
+                },
+              ),
+            ],
       body: !authState.isInitialized
           ? const Center(child: CircularProgressIndicator())
           : activeAccount != null
@@ -164,10 +165,12 @@ class _HomePageState extends ConsumerState<HomePage> {
           : _buildNoAccountState(context, widget.onNavigateToAccounts),
       floatingActionButton: activeAccount == null
           ? null
-          : FloatingActionButton.extended(
-              onPressed: _chooseSyncMode,
-              label: Text(l10n.run),
-              icon: const Icon(Icons.sync_outlined),
+          : Padding(
+              padding: EdgeInsets.only(bottom: isMiuix ? 72 : 0),
+              child: DualSyncFab(
+                onPressed: _chooseSyncMode,
+                tooltip: l10n.run,
+              ),
             ),
     );
   }

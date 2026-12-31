@@ -65,6 +65,7 @@ class MediaProcessor {
     required Map<String, FollowUser> oldRelations,
     required Set<String> followerIds,
     required Set<String> followingIds,
+    Set<String> trustedCircleIds = const {},
   }) async {
     final List<_MediaCandidate> candidates = [];
 
@@ -75,6 +76,8 @@ class MediaProcessor {
         MediaSaveScope.followingOnly => followingIds.contains(userId),
         MediaSaveScope.mutualOnly =>
           followerIds.contains(userId) && followingIds.contains(userId),
+        MediaSaveScope.trustedCircle =>
+          followingIds.contains(userId) || trustedCircleIds.contains(userId),
       };
       if (!shouldSaveMedia) continue;
 

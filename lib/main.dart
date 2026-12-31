@@ -6,7 +6,9 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     hide GlobalMaterialLocalizations, GlobalCupertinoLocalizations;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:autonitor/models/app_settings.dart';
+import 'package:autonitor/ui/components/dual_ui.dart';
 import 'package:autonitor/ui/main_scaffold.dart';
 import 'l10n/app_localizations.dart';
 import 'providers/settings_provider.dart';
@@ -43,7 +45,19 @@ class MyApp extends ConsumerWidget {
     final settingsValue = ref.watch(settingsProvider);
 
     return DynamicColorBuilder(
-      builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
+      builder: (lightDynRaw, darkDynRaw) {
+        final lightDynamic = lightDynRaw == null
+            ? null
+            : ColorScheme.fromSeed(
+                seedColor: lightDynRaw.primary,
+                brightness: Brightness.light,
+              );
+        final darkDynamic = darkDynRaw == null
+            ? null
+            : ColorScheme.fromSeed(
+                seedColor: darkDynRaw.primary,
+                brightness: Brightness.dark,
+              );
         final userThemeColorEnum = settingsValue.when(
           data: (s) => s.theme,
           loading: () => ThemeColor.defaultThemeColor,
@@ -68,59 +82,84 @@ class MyApp extends ConsumerWidget {
           },
         );
 
-        return MaterialApp(
-          navigatorKey: navigatorKey,
-          onGenerateTitle: (context) {
-            return AppLocalizations.of(context)?.app_title ?? 'Autonitor';
+        final uiStyle = settingsValue.when(
+          data: (s) => s.uiStyle,
+          loading: () => UiStyle.miuix,
+          error: (_, _) => UiStyle.miuix,
+        );
+        final resolvedThemeMode = settingsValue.when(
+          loading: () => ThemeMode.system,
+          error: (e, s) => ThemeMode.system,
+          data: (settings) => settings.themeMode,
+        );
+        final miuixMode = switch (resolvedThemeMode) {
+          ThemeMode.light => MiuixColorSchemeMode.monetLight,
+          ThemeMode.dark => MiuixColorSchemeMode.monetDark,
+          ThemeMode.system => MiuixColorSchemeMode.monetSystem,
+        };
+        final miuixKeyColor = AppTheme.getSeedColor(userThemeColorEnum);
+
+        return MiuixThemeController(
+          colorSchemeMode: miuixMode,
+          keyColor: miuixKeyColor,
+          isDark: switch (resolvedThemeMode) {
+            ThemeMode.light => false,
+            ThemeMode.dark => true,
+            ThemeMode.system => null,
           },
-
-          theme: AppTheme.buildTheme(
-            lightScheme,
-            pageTransitionsTheme: pageTransitionsTheme,
-          ),
-
-          darkTheme: AppTheme.buildTheme(
-            darkScheme,
-            pageTransitionsTheme: pageTransitionsTheme,
-          ),
-
-          themeMode: settingsValue.when(
-            loading: () => ThemeMode.system,
-            error: (e, s) => ThemeMode.system,
-            data: (settings) => settings.themeMode,
-          ),
-
-          builder: (context, child) {
-            return CallbackShortcuts(
-              bindings: {
-                const SingleActivator(LogicalKeyboardKey.escape): () {
-                  navigatorKey.currentState?.maybePop();
-                },
+          child: AppUiStyleScope(
+            uiStyle: uiStyle,
+            child: MaterialApp(
+              navigatorKey: navigatorKey,
+              onGenerateTitle: (context) {
+                return AppLocalizations.of(context)?.app_title ?? 'Autonitor';
               },
-              child: child ?? const SizedBox(),
-            );
-          },
 
-          home: const MainScaffold(),
+              theme: AppTheme.buildTheme(
+                lightScheme,
+                pageTransitionsTheme: pageTransitionsTheme,
+              ),
 
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
+              darkTheme: AppTheme.buildTheme(
+                darkScheme,
+                pageTransitionsTheme: pageTransitionsTheme,
+              ),
 
-          supportedLocales: const [
-            Locale('en'),
-            Locale('zh', 'CN'),
-            Locale('zh', 'TW'),
-            Locale('zh'),
-          ],
+              themeMode: resolvedThemeMode,
 
-          locale: settingsValue.when(
-            loading: () => null,
-            error: (e, s) => null,
-            data: (settings) => settings.locale,
+              builder: (context, child) {
+                return CallbackShortcuts(
+                  bindings: {
+                    const SingleActivator(LogicalKeyboardKey.escape): () {
+                      navigatorKey.currentState?.maybePop();
+                    },
+                  },
+                  child: child ?? const SizedBox(),
+                );
+              },
+
+              home: const MainScaffold(),
+
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+
+              supportedLocales: const [
+                Locale('en'),
+                Locale('zh', 'CN'),
+                Locale('zh', 'TW'),
+                Locale('zh'),
+              ],
+
+              locale: settingsValue.when(
+                loading: () => null,
+                error: (e, s) => null,
+                data: (settings) => settings.locale,
+              ),
+            ),
           ),
         );
       },

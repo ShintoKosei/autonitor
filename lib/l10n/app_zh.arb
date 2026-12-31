@@ -372,5 +372,14 @@
   "weekday_thu": "周四",
   "weekday_fri": "周五",
   "weekday_sat": "周六",
-  "weekday_sun": "周日"
+  "weekday_sun": "周日",
+  "ui_style": "界面风格",
+  "ui_style_miuix": "Miuix（HyperOS 4 液态玻璃）",
+  "ui_style_material": "Material 3",
+  "media_save_trusted_circle": "熟人圈子（种子账号 + 本机多账号并集）",
+  "trusted_circle_handles": "熟人种子账号",
+  "trusted_circle_handles_hint": "保存本机所有账号关注者，以及下方种子账号关注的用户的媒体（缓存 7 天，最多 10 人）",
+  "trusted_circle_add_handle": "添加账号",
+  "trusted_circle_limit_hint": "输入不含 @ 的用户名，最多 10 个",
+  "oem_autostart_hint": "提示：ColorOS / HyperOS / OriginOS 等国产 ROM 除忽略电池优化外，还需在系统设置中手动开启「自启动」与「允许后台高耗电」，才能在关闭软件后稳定唤醒刷新。"
 }
