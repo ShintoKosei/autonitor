@@ -305,6 +305,8 @@
   "sync_step_recording_sync_log": "正在記錄同步結果",
   "sync_rate_limit_waiting": "請求受限，將於 {time} 重試（剩餘 {remaining}）。",
   "sync_rate_limit_ready": "限流已解除，可以繼續同步。",
+  "sync_rate_limit_reset_notification_text": "限流已解除，開啟 Autonitor 繼續同步。",
+  "sync_keep_open_ios": "同步時請讓 Autonitor 保持在前景。離開應用程式後同步可能會暫停，返回後自動繼續。",
   "sync_mode_title": "同步模式",
   "sync_mode_fast": "Fast",
   "sync_mode_fast_description": "跟隨者使用 V1，正在跟隨使用 GraphQL。",

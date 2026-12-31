@@ -1284,6 +1284,8 @@
   "@sync_rate_limit_waiting": {"description": "Shown while a GraphQL request waits for the API rate-limit reset.", "placeholders": {"time": {"type": "String"}, "remaining": {"type": "String"}}},
   "sync_rate_limit_ready": "Rate limit reset. Resume sync when ready.",
   "@sync_rate_limit_ready": {"description": "Shown when the reset time has passed while sync remains paused."},
+  "sync_rate_limit_reset_notification_text": "The rate limit has reset. Open Autonitor to continue syncing.",
+  "sync_keep_open_ios": "Keep Autonitor open while it syncs. If you leave the app, the sync may pause until you return.",
   "sync_mode_title": "Sync mode",
   "sync_mode_fast": "Fast",
   "sync_mode_fast_description": "Followers via V1; following via GraphQL.",

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:autonitor/providers/analysis_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -83,6 +85,16 @@ class _AnalysisPageState extends ConsumerState<AnalysisPage> {
                 children: [
                   _buildVisualProgress(analysisState, colorScheme, l10n),
                   _buildStatusBanner(status, colorScheme, context),
+                  if (Platform.isIOS && isProcessing)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        l10n.sync_keep_open_ios,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 16),
                   _buildLogPanel(analysisState.log, colorScheme, l10n),
                 ],

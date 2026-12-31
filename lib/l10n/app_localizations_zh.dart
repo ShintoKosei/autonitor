@@ -979,6 +979,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sync_rate_limit_ready => '限流已解除，可以继续同步。';
 
   @override
+  String get sync_rate_limit_reset_notification_text =>
+      '限流已解除，打开 Autonitor 继续同步。';
+
+  @override
+  String get sync_keep_open_ios => '同步时请保持 Autonitor 在前台。离开应用后同步可能会暂停，回来后自动继续。';
+
+  @override
   String get sync_mode_title => '同步模式';
 
   @override
@@ -2208,6 +2215,14 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get sync_rate_limit_ready => '限流已解除，可以繼續同步。';
+
+  @override
+  String get sync_rate_limit_reset_notification_text =>
+      '限流已解除，開啟 Autonitor 繼續同步。';
+
+  @override
+  String get sync_keep_open_ios =>
+      '同步時請讓 Autonitor 保持在前景。離開應用程式後同步可能會暫停，返回後自動繼續。';
 
   @override
   String get sync_mode_title => '同步模式';

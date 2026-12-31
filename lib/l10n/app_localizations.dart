@@ -1926,6 +1926,18 @@ abstract class AppLocalizations {
   /// **'Rate limit reset. Resume sync when ready.'**
   String get sync_rate_limit_ready;
 
+  /// No description provided for @sync_rate_limit_reset_notification_text.
+  ///
+  /// In en, this message translates to:
+  /// **'The rate limit has reset. Open Autonitor to continue syncing.'**
+  String get sync_rate_limit_reset_notification_text;
+
+  /// No description provided for @sync_keep_open_ios.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Autonitor open while it syncs. If you leave the app, the sync may pause until you return.'**
+  String get sync_keep_open_ios;
+
   /// No description provided for @sync_mode_title.
   ///
   /// In en, this message translates to:

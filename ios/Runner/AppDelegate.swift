@@ -26,5 +26,6 @@ import flutter_foreground_task
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
     fileExportHandler.attach(to: messenger)
+    SyncSessionHandler.shared.attach(to: messenger)
   }
 }

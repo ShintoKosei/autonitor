@@ -998,6 +998,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Rate limit reset. Resume sync when ready.';
 
   @override
+  String get sync_rate_limit_reset_notification_text =>
+      'The rate limit has reset. Open Autonitor to continue syncing.';
+
+  @override
+  String get sync_keep_open_ios =>
+      'Keep Autonitor open while it syncs. If you leave the app, the sync may pause until you return.';
+
+  @override
   String get sync_mode_title => 'Sync mode';
 
   @override

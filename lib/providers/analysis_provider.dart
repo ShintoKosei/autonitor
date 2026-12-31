@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,7 @@ import 'auth_provider.dart';
 import 'log_provider.dart';
 import '../providers/settings_provider.dart';
 import '../services/image_history_service.dart';
+import '../services/ios_sync_session.dart';
 import '../repositories/account_repository.dart';
 import '../models/sync_progress.dart';
 import '../models/app_settings.dart';
@@ -71,7 +73,8 @@ class AnalysisState {
 }
 
 // --- 3. Define Service ---
-class AnalysisService extends StateNotifier<AnalysisState> {
+class AnalysisService extends StateNotifier<AnalysisState>
+    with WidgetsBindingObserver {
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
   final Ref _ref;
@@ -80,9 +83,24 @@ class AnalysisService extends StateNotifier<AnalysisState> {
   late final TwitterApiService _apiServiceGql;
   late final TwitterApiV1Service _apiServiceV1;
 
+  /// 用户主动暂停。
   Completer<void>? _pauseLock;
 
+  /// iOS 即将挂起应用时关闭，回到前台时打开。与 [_pauseLock] 相互独立：
+  /// 回到前台不能解除用户自己按下的暂停。
+  Completer<void>? _suspendGate;
+
+  late final IosSyncSession _iosSession;
+  bool _iosSessionActive = false;
+  bool _inBackground = false;
+
+  /// 正在等待的限流截止时间；多个并发请求可能同时在等。
+  final List<DateTime> _rateLimitWaits = [];
+  String _notificationTitle = '';
+  String _rateLimitResetText = '';
+
   AnalysisService(this._ref) : super(AnalysisState()) {
+    _iosSession = _ref.read(iosSyncSessionProvider);
     if (Platform.isAndroid) {
       _initLocalNotifications();
     }
@@ -99,6 +117,10 @@ class AnalysisService extends StateNotifier<AnalysisState> {
   }
 
   Future<void> _showStatusNotification(String title, String body) async {
+    // 在前台时页面本身已经显示结果。
+    if (_iosSessionActive && _inBackground) {
+      await _iosSession.showStatus(title, body);
+    }
     if (!Platform.isAndroid) return;
     const androidDetails = AndroidNotificationDetails(
       'analysis_completion_channel',
@@ -142,8 +164,10 @@ class AnalysisService extends StateNotifier<AnalysisState> {
   void togglePause() {
     if (state.status == AnalysisStatus.running) {
       state = state.copyWith(status: AnalysisStatus.pausing);
+      if (_iosSessionActive) unawaited(_iosSession.setKeepAwake(false));
     } else if (state.status == AnalysisStatus.paused) {
       state = state.copyWith(status: AnalysisStatus.running);
+      if (_iosSessionActive) unawaited(_iosSession.setKeepAwake(true));
       if (_pauseLock != null && !_pauseLock!.isCompleted) {
         _pauseLock!.complete();
       }
@@ -157,31 +181,151 @@ class AnalysisService extends StateNotifier<AnalysisState> {
       if (_pauseLock != null && !_pauseLock!.isCompleted) {
         _pauseLock!.complete();
       }
+      _openSuspendGate();
     }
   }
 
   Future<void> _workerCheckPoint() async {
-    if (state.status == AnalysisStatus.stopping) {
-      state = state.copyWith(status: AnalysisStatus.stopped);
-      throw Exception("User stopped analysis");
-    }
+    while (true) {
+      // `stopped` 也要检查：多个 worker 同时等待时，第一个醒来的会把
+      // `stopping` 改成 `stopped`，其余的同样必须退出。
+      if (state.status == AnalysisStatus.stopping ||
+          state.status == AnalysisStatus.stopped) {
+        state = state.copyWith(status: AnalysisStatus.stopped);
+        throw Exception("User stopped analysis");
+      }
 
-    if (state.status == AnalysisStatus.pausing) {
-      _pauseLock = Completer<void>();
-      state = state.copyWith(status: AnalysisStatus.paused);
-    }
+      if (state.status == AnalysisStatus.pausing) {
+        _pauseLock = Completer<void>();
+        state = state.copyWith(status: AnalysisStatus.paused);
+      }
 
-    if (state.status == AnalysisStatus.paused && _pauseLock != null) {
-      await _pauseLock!.future;
-    }
+      final pauseLock = _pauseLock;
+      if (state.status == AnalysisStatus.paused && pauseLock != null) {
+        await pauseLock.future;
+        continue; // 状态可能已变，重新检查
+      }
 
-    if (state.status == AnalysisStatus.stopping) {
-      state = state.copyWith(status: AnalysisStatus.stopped);
-      throw Exception("User stopped analysis");
+      final suspendGate = _suspendGate;
+      if (suspendGate != null) {
+        await suspendGate.future;
+        continue;
+      }
+      return;
     }
   }
 
+  // --- iOS 生命周期 ---
+
+  Future<void> _beginIosSession(AppLocalizations l10n) async {
+    if (!_iosSession.isSupported) return;
+    _notificationTitle = l10n.sync_notification_title;
+    _rateLimitResetText = l10n.sync_rate_limit_reset_notification_text;
+    _attachIosSession();
+    await _iosSession.begin();
+    // 不等待授权弹窗：用户犹豫时同步照常进行。
+    unawaited(_iosSession.requestNotificationPermission());
+  }
+
+  void _attachIosSession() {
+    _iosSessionActive = true;
+    _inBackground = false;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  Future<void> _endIosSession() async {
+    if (!_iosSessionActive) return;
+    WidgetsBinding.instance.removeObserver(this);
+    _iosSessionActive = false;
+    _inBackground = false;
+    _openSuspendGate();
+    await _iosSession.cancelRateLimitReset();
+    await _iosSession.end();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_iosSessionActive) return;
+    switch (state) {
+      case AppLifecycleState.paused:
+        _inBackground = true;
+      case AppLifecycleState.resumed:
+        _inBackground = false;
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        return; // 控制中心、来电横幅等短暂状态，同步继续
+    }
+    _updateSuspension();
+  }
+
+  /// 让闸门和限流提醒与当前的前后台状态保持一致。
+  void _updateSuspension() {
+    if (_iosSessionActive && _inBackground) {
+      _suspendGate ??= Completer<void>();
+    } else {
+      _openSuspendGate();
+    }
+    _updateRateLimitReminder();
+  }
+
+  void _openSuspendGate() {
+    _suspendGate?.complete();
+    _suspendGate = null;
+  }
+
+  /// 挂起后 Dart 计时器会冻结，所以由系统在限流解除时提醒用户回来。
+  void _updateRateLimitReminder() {
+    if (!_iosSessionActive) return;
+    final waits = _rateLimitWaits.where((t) => t.isAfter(DateTime.now()));
+    if (_suspendGate == null || waits.isEmpty) {
+      unawaited(_iosSession.cancelRateLimitReset());
+      return;
+    }
+    // 取最晚的一个：那时所有请求都可以继续。
+    unawaited(
+      _iosSession.scheduleRateLimitReset(
+        waits.reduce((a, b) => a.isAfter(b) ? a : b),
+        _notificationTitle,
+        _rateLimitResetText,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    unawaited(_endIosSession());
+    super.dispose();
+  }
+
+  @visibleForTesting
+  void debugStartRun() {
+    state = AnalysisState(status: AnalysisStatus.running);
+    _attachIosSession();
+  }
+
+  @visibleForTesting
+  Future<void> debugFinishRun() => _endIosSession();
+
+  @visibleForTesting
+  Future<void> debugCheckPoint() => _workerCheckPoint();
+
+  @visibleForTesting
+  Future<void> debugWaitForRateLimit(DateTime resetAt) =>
+      _waitForRateLimit(resetAt);
+
   Future<void> _waitForRateLimit(DateTime resetAt) async {
+    _rateLimitWaits.add(resetAt);
+    // 应用已在后台时，进行中的请求仍可能返回 429。
+    if (_suspendGate != null) _updateRateLimitReminder();
+    try {
+      await _countDownRateLimit(resetAt);
+    } finally {
+      _rateLimitWaits.remove(resetAt);
+    }
+  }
+
+  Future<void> _countDownRateLimit(DateTime resetAt) async {
     state = AnalysisState(
       status: state.status,
       log: state.log,
@@ -252,10 +396,12 @@ class AnalysisService extends StateNotifier<AnalysisState> {
 
     // --- Init ---
     _pauseLock = null;
+    _rateLimitWaits.clear();
     state = AnalysisState(
       status: AnalysisStatus.running,
       progress: const SyncProgress(stage: SyncStage.preparing),
     );
+    await _beginIosSession(l10n);
 
     void logCallback(String message) {
       // Keep diagnostics available without allowing a long-running sync to
@@ -353,6 +499,7 @@ class AnalysisService extends StateNotifier<AnalysisState> {
       if (Platform.isAndroid) {
         await FlutterForegroundTask.stopService();
       }
+      await _endIosSession();
     }
   }
 }
