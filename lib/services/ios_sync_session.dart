@@ -10,7 +10,8 @@ import 'log_service.dart';
 final iosSyncSessionProvider = Provider((ref) => IosSyncSession());
 
 /// Everything a running sync needs from iOS: keeping the screen awake, a short
-/// grace period when the app is backgrounded, and local notifications.
+/// grace period when the app is backgrounded, local notifications and, on iOS
+/// 26+, a system task that may keep the app running in the background.
 ///
 /// iOS has no equivalent of an Android foreground service. The sync itself
 /// always runs in Dart; losing any of these calls only degrades comfort, so
@@ -26,13 +27,34 @@ class IosSyncSession {
 
   bool get isSupported => Platform.isIOS;
 
-  /// Call directly after the user's tap, while the app is still active.
-  Future<void> begin() => _invoke('begin');
+  /// [onContinuedChanged] reports whether iOS currently lets the app keep
+  /// running in the background. It is never called below iOS 26 or when the
+  /// system declines the task.
+  void listen(void Function(bool isContinued) onContinuedChanged) {
+    if (!isSupported) return;
+    _channel.setMethodCallHandler((call) async {
+      switch (call.method) {
+        case 'continuedTaskStarted':
+          onContinuedChanged(true);
+        case 'continuedTaskExpired':
+          onContinuedChanged(false);
+      }
+    });
+  }
+
+  /// Call directly after the user's tap, while the app is still active: iOS
+  /// only accepts continued tasks from the foreground.
+  Future<void> begin({required String title, required String subtitle}) =>
+      _invoke('begin', {'title': title, 'subtitle': subtitle});
+
+  Future<void> updateProgress(double fraction, String subtitle) =>
+      _invoke('updateProgress', {'fraction': fraction, 'subtitle': subtitle});
 
   Future<void> setKeepAwake(bool enabled) =>
       _invoke('setKeepAwake', {'enabled': enabled});
 
-  Future<void> end() => _invoke('end');
+  Future<void> end({required bool success}) =>
+      _invoke('end', {'success': success});
 
   /// Shows the system prompt on the first sync only; later calls are silent.
   Future<void> requestNotificationPermission() => _guard(() async {

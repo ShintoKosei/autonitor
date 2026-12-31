@@ -1006,6 +1006,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Keep Autonitor open while it syncs. If you leave the app, the sync may pause until you return.';
 
   @override
+  String get sync_suspended_notification_text =>
+      'iOS paused the sync. Open Autonitor to continue.';
+
+  @override
+  String sync_rate_limited_until(String time) {
+    return 'Rate limited until $time';
+  }
+
+  @override
   String get sync_mode_title => 'Sync mode';
 
   @override

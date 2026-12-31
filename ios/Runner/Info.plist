@@ -2,11 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- flutter_foreground_task registers this handler on launch. Without the entry it
-	     would do so too late under UIScene. No background mode is enabled, so it never runs. -->
+	<!-- 1. flutter_foreground_task registers this handler on launch. Without the entry it would
+	        do so too late under UIScene. No background mode is enabled, so it never runs.
+	     2. BGContinuedProcessingTask on iOS 26+, see SyncSessionHandler.swift. -->
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.pravera.flutter_foreground_task.refresh</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).sync</string>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>

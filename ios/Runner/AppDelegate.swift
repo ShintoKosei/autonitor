@@ -15,6 +15,7 @@ import flutter_foreground_task
     // UIScene Flutter only creates the engine and its plugins afterwards. The plugin would
     // then register its (unused) refresh handler too late, which BackgroundTasks treats as fatal.
     SwiftFlutterForegroundTaskPlugin.registerAppRefreshForBackgroundLaunch()
+    SyncSessionHandler.shared.registerContinuedTask()
 
     // FlutterAppDelegate already implements UNUserNotificationCenterDelegate and forwards
     // to plugins; it only has to be installed.

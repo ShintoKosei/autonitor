@@ -986,6 +986,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sync_keep_open_ios => '同步时请保持 Autonitor 在前台。离开应用后同步可能会暂停，回来后自动继续。';
 
   @override
+  String get sync_suspended_notification_text => 'iOS 暂停了同步，打开 Autonitor 继续。';
+
+  @override
+  String sync_rate_limited_until(String time) {
+    return '请求受限，$time 后继续';
+  }
+
+  @override
   String get sync_mode_title => '同步模式';
 
   @override
@@ -2223,6 +2231,14 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   @override
   String get sync_keep_open_ios =>
       '同步時請讓 Autonitor 保持在前景。離開應用程式後同步可能會暫停，返回後自動繼續。';
+
+  @override
+  String get sync_suspended_notification_text => 'iOS 暫停了同步，開啟 Autonitor 繼續。';
+
+  @override
+  String sync_rate_limited_until(String time) {
+    return '請求受限，$time 後繼續';
+  }
 
   @override
   String get sync_mode_title => '同步模式';

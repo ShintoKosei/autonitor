@@ -1938,6 +1938,18 @@ abstract class AppLocalizations {
   /// **'Keep Autonitor open while it syncs. If you leave the app, the sync may pause until you return.'**
   String get sync_keep_open_ios;
 
+  /// No description provided for @sync_suspended_notification_text.
+  ///
+  /// In en, this message translates to:
+  /// **'iOS paused the sync. Open Autonitor to continue.'**
+  String get sync_suspended_notification_text;
+
+  /// No description provided for @sync_rate_limited_until.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate limited until {time}'**
+  String sync_rate_limited_until(String time);
+
   /// No description provided for @sync_mode_title.
   ///
   /// In en, this message translates to:

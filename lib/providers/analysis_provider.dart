@@ -7,6 +7,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/data_processor.dart';
+import '../core/sync_progress_meter.dart';
 import '../models/account.dart';
 import '../services/database.dart';
 import '../services/log_service.dart';
@@ -94,13 +95,22 @@ class AnalysisService extends StateNotifier<AnalysisState>
   bool _iosSessionActive = false;
   bool _inBackground = false;
 
+  /// iOS 26+：系统允许应用在后台继续运行。
+  bool _isContinued = false;
+  SyncProgressMeter _progressMeter = SyncProgressMeter();
+  DateTime _lastProgressReport = DateTime.fromMillisecondsSinceEpoch(0);
+
   /// 正在等待的限流截止时间；多个并发请求可能同时在等。
   final List<DateTime> _rateLimitWaits = [];
   String _notificationTitle = '';
   String _rateLimitResetText = '';
+  String _syncingText = '';
+  String _suspendedText = '';
+  String Function(String time)? _rateLimitedText;
 
   AnalysisService(this._ref) : super(AnalysisState()) {
     _iosSession = _ref.read(iosSyncSessionProvider);
+    _iosSession.listen(_onContinuedChanged);
     if (Platform.isAndroid) {
       _initLocalNotifications();
     }
@@ -217,12 +227,18 @@ class AnalysisService extends StateNotifier<AnalysisState>
 
   // --- iOS 生命周期 ---
 
-  Future<void> _beginIosSession(AppLocalizations l10n) async {
+  Future<void> _beginIosSession(
+    AppLocalizations l10n,
+    String screenName,
+  ) async {
     if (!_iosSession.isSupported) return;
     _notificationTitle = l10n.sync_notification_title;
     _rateLimitResetText = l10n.sync_rate_limit_reset_notification_text;
+    _syncingText = l10n.sync_notification_text(screenName);
+    _suspendedText = l10n.sync_suspended_notification_text;
+    _rateLimitedText = l10n.sync_rate_limited_until;
     _attachIosSession();
-    await _iosSession.begin();
+    await _iosSession.begin(title: _notificationTitle, subtitle: _syncingText);
     // 不等待授权弹窗：用户犹豫时同步照常进行。
     unawaited(_iosSession.requestNotificationPermission());
   }
@@ -230,17 +246,23 @@ class AnalysisService extends StateNotifier<AnalysisState>
   void _attachIosSession() {
     _iosSessionActive = true;
     _inBackground = false;
+    _isContinued = false;
+    _progressMeter = SyncProgressMeter();
     WidgetsBinding.instance.addObserver(this);
   }
 
   Future<void> _endIosSession() async {
     if (!_iosSessionActive) return;
+    // 在 await 之前读取：dispose 之后不能再访问 state。
+    // 用户主动停止不算失败，否则系统界面会显示错误。
+    final success = state.status != AnalysisStatus.failed;
     WidgetsBinding.instance.removeObserver(this);
     _iosSessionActive = false;
     _inBackground = false;
+    _isContinued = false;
     _openSuspendGate();
     await _iosSession.cancelRateLimitReset();
-    await _iosSession.end();
+    await _iosSession.end(success: success);
   }
 
   @override
@@ -259,9 +281,28 @@ class AnalysisService extends StateNotifier<AnalysisState>
     _updateSuspension();
   }
 
+  void _onContinuedChanged(bool isContinued) {
+    if (!_iosSessionActive) return;
+    _isContinued = isContinued;
+    _updateSuspension();
+    // 后台运行被系统（或用户在实时活动里）中止：同步没有失败，只是暂停了。
+    if (!isContinued && _inBackground && _rateLimitWaits.isEmpty) {
+      unawaited(_iosSession.showStatus(_notificationTitle, _suspendedText));
+    }
+  }
+
+  /// 每秒最多上报一次；数值没有变化时也上报，成本可以忽略。
+  void _reportProgress(String subtitle) {
+    if (!_iosSessionActive) return;
+    final now = DateTime.now();
+    if (now.difference(_lastProgressReport) < const Duration(seconds: 1)) return;
+    _lastProgressReport = now;
+    unawaited(_iosSession.updateProgress(_progressMeter.fraction, subtitle));
+  }
+
   /// 让闸门和限流提醒与当前的前后台状态保持一致。
   void _updateSuspension() {
-    if (_iosSessionActive && _inBackground) {
+    if (_iosSessionActive && _inBackground && !_isContinued) {
       _suspendGate ??= Completer<void>();
     } else {
       _openSuspendGate();
@@ -322,6 +363,7 @@ class AnalysisService extends StateNotifier<AnalysisState>
       await _countDownRateLimit(resetAt);
     } finally {
       _rateLimitWaits.remove(resetAt);
+      if (_rateLimitWaits.isEmpty) _progressMeter.finishWait();
     }
   }
 
@@ -332,10 +374,18 @@ class AnalysisService extends StateNotifier<AnalysisState>
       progress: state.progress,
       rateLimitResetAt: resetAt,
     );
+    final startedAt = DateTime.now();
+    final local = resetAt.toLocal();
+    final resetTime =
+        '${local.hour.toString().padLeft(2, '0')}:'
+        '${local.minute.toString().padLeft(2, '0')}';
     while (true) {
       await _workerCheckPoint();
       final remaining = resetAt.difference(DateTime.now());
       if (remaining <= Duration.zero) break;
+      final total = resetAt.difference(startedAt).inMilliseconds;
+      _progressMeter.updateWait(1 - remaining.inMilliseconds / total);
+      _reportProgress(_rateLimitedText?.call(resetTime) ?? '');
       await Future<void>.delayed(
         remaining > const Duration(seconds: 1)
             ? const Duration(seconds: 1)
@@ -401,7 +451,7 @@ class AnalysisService extends StateNotifier<AnalysisState>
       status: AnalysisStatus.running,
       progress: const SyncProgress(stage: SyncStage.preparing),
     );
-    await _beginIosSession(l10n);
+    await _beginIosSession(l10n, accountToProcess.screenName ?? 'Unknown');
 
     void logCallback(String message) {
       // Keep diagnostics available without allowing a long-running sync to
@@ -415,6 +465,8 @@ class AnalysisService extends StateNotifier<AnalysisState>
 
     void progressCallback(SyncProgress progress) {
       state = state.copyWith(progress: progress);
+      _progressMeter.update(progress);
+      _reportProgress(_syncingText);
     }
 
     logCallback('Initializing DataProcessor...');

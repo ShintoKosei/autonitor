@@ -12,13 +12,22 @@ import 'package:flutter_test/flutter_test.dart';
 class _FakeSession extends IosSyncSession {
   final calls = <String>[];
   DateTime? scheduledReset;
+  late void Function(bool) setContinued;
+  final fractions = <double>[];
 
   @override
   bool get isSupported => true;
   @override
-  Future<void> begin() async => calls.add('begin');
+  void listen(void Function(bool isContinued) onContinuedChanged) =>
+      setContinued = onContinuedChanged;
   @override
-  Future<void> end() async => calls.add('end');
+  Future<void> begin({required String title, required String subtitle}) async =>
+      calls.add('begin');
+  @override
+  Future<void> updateProgress(double fraction, String subtitle) async =>
+      fractions.add(fraction);
+  @override
+  Future<void> end({required bool success}) async => calls.add('end');
   @override
   Future<void> setKeepAwake(bool enabled) async => calls.add('awake:$enabled');
   @override
@@ -181,6 +190,59 @@ void main() {
 
     background(); // ignored: no sync is running
     expect(await passes(service.debugCheckPoint()), isTrue);
+  });
+
+  test('a continued task keeps the gate open in the background', () async {
+    session.setContinued(true);
+    background();
+    expect(await passes(service.debugCheckPoint()), isTrue);
+  });
+
+  test('a task that starts after backgrounding reopens the gate', () async {
+    background();
+    final worker = service.debugCheckPoint();
+    expect(await passes(worker), isFalse);
+    session.setContinued(true);
+    expect(await passes(worker), isTrue);
+  });
+
+  test('expiry suspends the sync instead of failing it', () async {
+    session.setContinued(true);
+    background();
+    session.setContinued(false);
+
+    final worker = service.debugCheckPoint();
+    expect(await passes(worker), isFalse);
+    expect(status(), AnalysisStatus.running);
+    expect(session.calls, contains('status')); // "iOS paused the sync"
+
+    foreground();
+    expect(await passes(worker), isTrue);
+  });
+
+  test('expiry in the foreground changes nothing', () async {
+    session.setContinued(true);
+    session.setContinued(false);
+    expect(await passes(service.debugCheckPoint()), isTrue);
+    expect(session.calls, isNot(contains('status')));
+  });
+
+  test('expiry during a 429 wait schedules the reset reminder', () async {
+    final resetAt = DateTime.now().add(const Duration(minutes: 5));
+    session.setContinued(true);
+    background();
+    unawaited(
+      service.debugWaitForRateLimit(resetAt).then((_) {}, onError: (_) {}),
+    );
+    await pumpEventQueue();
+    expect(session.scheduledReset, isNull);
+    expect(session.fractions, isNotEmpty);
+
+    session.setContinued(false);
+    expect(session.scheduledReset, resetAt);
+    expect(session.calls, isNot(contains('status')));
+    service.stopAnalysis();
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
   });
 
   test('the screen may sleep while the user has paused', () {

@@ -307,6 +307,8 @@
   "sync_rate_limit_ready": "限流已解除，可以继续同步。",
   "sync_rate_limit_reset_notification_text": "限流已解除，打开 Autonitor 继续同步。",
   "sync_keep_open_ios": "同步时请保持 Autonitor 在前台。离开应用后同步可能会暂停，回来后自动继续。",
+  "sync_suspended_notification_text": "iOS 暂停了同步，打开 Autonitor 继续。",
+  "sync_rate_limited_until": "请求受限，{time} 后继续",
   "sync_mode_title": "同步模式",
   "sync_mode_fast": "Fast",
   "sync_mode_fast_description": "关注者使用 V1，正在关注使用 GraphQL。",

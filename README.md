@@ -37,7 +37,7 @@ Download signed APKs (`Autonitor-<version>-<abi>.apk` + `SHA256SUMS.txt`) from [
 
 `Verify and Build iOS IPA` produces an **unsigned** IPA (`autonitor-ios-unsigned-ipa`). Install it with a tool that signs it for you, such as AltStore or SideStore, or build it yourself with Xcode. The app needs no special entitlements, so a free Apple ID works; apps signed that way expire after 7 days and must be refreshed.
 
-- Keep the app open while it syncs. iOS suspends apps in the background; the sync pauses and continues when you return.
+- Keep the app open while it syncs. iOS suspends apps in the background; the sync pauses and continues when you return. On iOS 26 and later the system may let it continue in the background and shows its progress in a Live Activity, but it can end that at any time.
 - Reinstalling with a different signing identity signs you out, because iOS ties saved cookies to it.
 - `127.0.0.1` is the phone itself. For a `curl_cffi` server on your computer, use the computer's LAN address and allow local network access.
 
@@ -92,7 +92,7 @@ Autonitor 是一个免费开源的 Flutter 应用，用来追踪你的 X（推�
 
 下载：到 [GitHub Releases](https://github.com/ShintoKosei/autonitor/releases) 下载 `Autonitor-<版本号>-arm64-v8a.apk`（绝大多数现代手机选 `arm64-v8a`）。
 
-iOS（15.0 及以上）：下载 `autonitor-ios-unsigned-ipa`，用 AltStore / SideStore 等工具签名安装，或用 Xcode 自行构建；免费 Apple ID 即可，签名 7 天后需要续签。同步时请保持应用在前台，切到后台会暂停，回到应用后自动继续。
+iOS（15.0 及以上）：下载 `autonitor-ios-unsigned-ipa`，用 AltStore / SideStore 等工具签名安装，或用 Xcode 自行构建；免费 Apple ID 即可，签名 7 天后需要续签。同步时请保持应用在前台，切到后台会暂停，回到应用后自动继续。iOS 26 及以上系统可能允许同步在后台继续（进度显示在实时活动中），但随时可能中止。
 
 ## License
 
