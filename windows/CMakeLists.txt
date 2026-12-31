@@ -57,6 +57,23 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# Build and bundle net-rust (autonitor_net.dll) when cargo is available.
+set(NET_RUST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../net-rust")
+set(NET_RUST_DLL "${NET_RUST_DIR}/target/release/autonitor_net.dll")
+if(NOT "$ENV{AUTONITOR_SKIP_RUST_BUILD}" STREQUAL "true")
+  find_program(CARGO_EXECUTABLE cargo)
+  if(CARGO_EXECUTABLE)
+    add_custom_target(build_autonitor_net ALL
+      COMMAND "${CARGO_EXECUTABLE}" build --release --manifest-path "${NET_RUST_DIR}/Cargo.toml"
+      BYPRODUCTS "${NET_RUST_DLL}"
+      WORKING_DIRECTORY "${NET_RUST_DIR}"
+      COMMENT "Building net-rust (autonitor_net.dll)"
+      VERBATIM
+    )
+    add_dependencies(${BINARY_NAME} build_autonitor_net)
+  endif()
+endif()
+
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can
@@ -86,6 +103,11 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
+
+install(FILES "${NET_RUST_DLL}"
+  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime
+  OPTIONAL)
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")

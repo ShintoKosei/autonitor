@@ -1,5 +1,5 @@
 # Project-level configuration.
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.16)
 project(runner LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
@@ -11,7 +11,7 @@ set(APPLICATION_ID "com.nl8526.autonitor")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
-cmake_policy(SET CMP0063 NEW)
+cmake_policy(VERSION 3.16...3.25)
 
 # Load bundled libraries from the lib/ directory relative to the binary.
 set(CMAKE_INSTALL_RPATH "$ORIGIN/lib")
@@ -40,7 +40,7 @@ endif()
 # default. In most cases, you should add new options to specific targets instead
 # of modifying this function.
 function(APPLY_STANDARD_SETTINGS TARGET)
-  target_compile_features(${TARGET} PUBLIC cxx_std_14)
+  target_compile_features(${TARGET} PUBLIC cxx_std_17)
  # target_compile_options(${TARGET} PRIVATE -Wall -Werror)
   target_compile_options(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-O3>")
   target_compile_definitions(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:NDEBUG>")
@@ -74,6 +74,23 @@ set_target_properties(${BINARY_NAME}
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# Build and bundle net-rust (libautonitor_net.so) when cargo is available.
+set(NET_RUST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../net-rust")
+set(NET_RUST_SO "${NET_RUST_DIR}/target/release/libautonitor_net.so")
+if(NOT "$ENV{AUTONITOR_SKIP_RUST_BUILD}" STREQUAL "true")
+  find_program(CARGO_EXECUTABLE cargo)
+  if(CARGO_EXECUTABLE)
+    add_custom_target(build_autonitor_net ALL
+      COMMAND "${CARGO_EXECUTABLE}" build --release --manifest-path "${NET_RUST_DIR}/Cargo.toml"
+      BYPRODUCTS "${NET_RUST_SO}"
+      WORKING_DIRECTORY "${NET_RUST_DIR}"
+      COMMENT "Building net-rust (libautonitor_net.so)"
+      VERBATIM
+    )
+    add_dependencies(${BINARY_NAME} build_autonitor_net)
+  endif()
+endif()
+
 
 # === Installation ===
 # By default, "installing" just makes a relocatable bundle in the build
@@ -105,6 +122,11 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endforeach(bundled_library)
+
+install(FILES "${NET_RUST_SO}"
+  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime
+  OPTIONAL)
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")
