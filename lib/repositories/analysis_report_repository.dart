@@ -25,6 +25,7 @@ class ProfileSnapshotUser extends TwitterUser {
          bannerLocalPath: original.bannerLocalPath,
          bio: original.bio,
          bioLinks: original.bioLinks,
+         workExperiences: original.workExperiences,
          professionalCategory: original.professionalCategory,
          location: original.location,
          pinnedTweetIdStr: original.pinnedTweetIdStr,
@@ -66,46 +67,61 @@ class AnalysisReportRepository {
 
   AnalysisReportRepository(this._database, this._worker);
 
-  /// [新增] 获取指定类别的用户总数，用于计算分页
+  static Map<String, dynamic> _savedObject(String? raw) {
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final data = jsonDecode(raw);
+      if (data is Map<String, dynamic>) return data;
+    } on FormatException {
+      // Avoid including any of the stored payload in diagnostics.
+    }
+    return {};
+  }
+
+  // Keep the page and its count on the same visibility predicate.
+  Expression<bool> _connections(String ownerId, String category) {
+    final users = _database.followUsers;
+    final membership = category == 'followers'
+        ? users.isFollower
+        : users.isFollowing;
+    return users.ownerId.equals(ownerId) &
+        membership.equals(true) &
+        (users.followerSort.isNotNull() | users.followingSort.isNotNull());
+  }
+
+  Expression<bool> _reports(String ownerId, String category) {
+    final reports = _database.changeReports;
+    final type = reports.changeType;
+    return reports.ownerId.equals(ownerId) &
+        (category == 'other_reasons'
+            ? type.isIn(const [
+                'other_reasons',
+                'unknown_error',
+                'unknown_gql_response',
+              ])
+            : type.equals(category));
+  }
+
   Future<int> getUserCountForCategory(
     String ownerId,
     String categoryKey,
   ) async {
-    if (categoryKey == 'followers' || categoryKey == 'following') {
-      final bool isFollower = (categoryKey == 'followers');
-      final countExp = _database.followUsers.userId.count();
-
-      // [修复] 将 'normal' 状态过滤移至数据库查询层
-      // 这样计算的总数才是实际显示的数量
-      final query = _database.selectOnly(_database.followUsers)
-        ..addColumns([countExp])
-        ..where(
-          _database.followUsers.ownerId.equals(ownerId) &
-              (isFollower
-                  ? _database.followUsers.isFollower.equals(true)
-                  : _database.followUsers.isFollowing.equals(true)) &
-              (_database.followUsers.followerSort.isNotNull() |
-                  _database.followUsers.followingSort.isNotNull()),
-        );
-      final result = await query.getSingle();
-      return result.read(countExp) ?? 0;
-    } else {
-      final countExp = _database.changeReports.id.count();
-      final query = _database.selectOnly(_database.changeReports)
-        ..addColumns([countExp])
-        ..where(
-          _database.changeReports.ownerId.equals(ownerId) &
-              (categoryKey == 'other_reasons'
-                  ? _database.changeReports.changeType.isIn(const [
-                      'other_reasons',
-                      'unknown_error',
-                      'unknown_gql_response',
-                    ])
-                  : _database.changeReports.changeType.equals(categoryKey)),
-        );
-      final result = await query.getSingle();
-      return result.read(countExp) ?? 0;
-    }
+    final connections =
+        categoryKey == 'followers' || categoryKey == 'following';
+    final count = connections
+        ? _database.followUsers.userId.count()
+        : _database.changeReports.id.count();
+    final query = connections
+        ? _database.selectOnly(_database.followUsers)
+        : _database.selectOnly(_database.changeReports);
+    query
+      ..addColumns([count])
+      ..where(
+        connections
+            ? _connections(ownerId, categoryKey)
+            : _reports(ownerId, categoryKey),
+      );
+    return (await query.getSingle()).read(count) ?? 0;
   }
 
   Future<List<TwitterUser>> getUsersForCategory(
@@ -113,6 +129,7 @@ class AnalysisReportRepository {
     String categoryKey, {
     required int limit,
     required int offset,
+    bool historicalProfiles = false,
   }) async {
     logger.i(
       "AnalysisReportRepository: Getting users for category '$categoryKey' for owner '$ownerId' (Limit: $limit, Offset: $offset)...",
@@ -123,33 +140,14 @@ class AnalysisReportRepository {
       if (categoryKey == 'followers' || categoryKey == 'following') {
         final bool isFollower = (categoryKey == 'followers');
 
-        // [修复] 将 'normal' 状态过滤移至数据库查询层
-        // 确保 fetch 的 limit 条数都是有效数据，避免因为内存过滤导致分页数据量不足
         final query = _database.select(_database.followUsers)
-          ..where(
-            (tbl) =>
-                tbl.ownerId.equals(ownerId) &
-                (isFollower
-                    ? tbl.isFollower.equals(true)
-                    : tbl.isFollowing.equals(true)) &
-                (tbl.followerSort.isNotNull() | tbl.followingSort.isNotNull()),
-          );
+          ..where((_) => _connections(ownerId, categoryKey));
 
-        if (isFollower) {
-          query.orderBy([
-            (t) => OrderingTerm(
-              expression: t.followerSort,
-              mode: OrderingMode.asc,
-            ),
-          ]);
-        } else {
-          query.orderBy([
-            (t) => OrderingTerm(
-              expression: t.followingSort,
-              mode: OrderingMode.asc,
-            ),
-          ]);
-        }
+        query.orderBy([
+          (t) =>
+              OrderingTerm.asc(isFollower ? t.followerSort : t.followingSort),
+          (t) => OrderingTerm.asc(t.userId),
+        ]);
 
         final followUsers = await (query..limit(limit, offset: offset)).get();
 
@@ -164,26 +162,20 @@ class AnalysisReportRepository {
                 dbBannerLocalPath: user.bannerLocalPath,
                 dbBio: user.bio,
                 jsonString: user.latestRawJson,
+                relationship: (
+                  follower: user.isFollower,
+                  following: user.isFollowing,
+                ),
               ),
             )
             .toList();
       } else {
         // 其他报告类型按时间倒序
         final reportQuery = _database.select(_database.changeReports)
-          ..where(
-            (tbl) =>
-                tbl.ownerId.equals(ownerId) &
-                (categoryKey == 'other_reasons'
-                    ? tbl.changeType.isIn(const [
-                        'other_reasons',
-                        'unknown_error',
-                        'unknown_gql_response',
-                      ])
-                    : tbl.changeType.equals(categoryKey)),
-          )
+          ..where((_) => _reports(ownerId, categoryKey))
           ..orderBy([
-            (t) =>
-                OrderingTerm(expression: t.timestamp, mode: OrderingMode.desc),
+            (t) => OrderingTerm.desc(t.timestamp),
+            (t) => OrderingTerm.desc(t.id),
           ]);
 
         final reportResults = await (reportQuery..limit(limit, offset: offset))
@@ -209,36 +201,62 @@ class AnalysisReportRepository {
           if (categoryKey == 'profile_update') {
             final user = userMap[report.userId];
 
-            Map<String, dynamic> diffMap = {};
-            if (report.userSnapshotJson != null &&
-                report.userSnapshotJson!.isNotEmpty) {
-              try {
-                diffMap = jsonDecode(report.userSnapshotJson!);
-              } catch (e) {
-                logger.w("Failed to decode snapshot json: $e");
+            // New reports include the profile as it looked when the
+            // change was recorded. Only legacy diffs need the current row.
+            final diffMap = _savedObject(report.userSnapshotJson);
+            final saved = diffMap['user'];
+            final current = _savedObject(user?.latestRawJson);
+            final changes = diffMap['diff'] ?? diffMap;
+            final Map<String, dynamic> fullUserMap;
+            if (!historicalProfiles) {
+              // Flutter's change cards show the current identity alongside the diff.
+              fullUserMap = current.isNotEmpty
+                  ? current
+                  : {
+                      'name': user?.name ?? 'Unknown',
+                      'screen_name': user?.screenName ?? 'unknown',
+                      'avatar_url': user?.avatarUrl,
+                    };
+            } else if (saved is Map<String, dynamic> &&
+                saved.isNotEmpty &&
+                (saved['rest_id'] == null ||
+                    saved['rest_id'] == report.userId)) {
+              fullUserMap = {...saved};
+            } else {
+              fullUserMap = {
+                // A legacy diff may need an identity for the list. Never
+                // present today's biography or other details as historical.
+                'name': user?.name ?? current['name'],
+                'screen_name': user?.screenName ?? current['screen_name'],
+              };
+              if (changes is Map) {
+                for (final key in [
+                  'name',
+                  'screen_name',
+                  'bio',
+                  'location',
+                  'link',
+                  'professional_category',
+                  'avatar_url',
+                  'banner_url',
+                ]) {
+                  final edit =
+                      changes[key] ?? changes[key.replaceFirst('_url', '')];
+                  if (edit is Map &&
+                      edit.containsKey('new') &&
+                      (edit['new'] is String || edit['new'] == null)) {
+                    fullUserMap[key] = edit['new'];
+                  }
+                }
               }
             }
-
-            // [重要] 尝试获取完整的 User JSON
-            // 这样我们构建的 baseUser 就是完整的，拥有 isVerified, isProtected 等所有字段
-            Map<String, dynamic> fullUserMap = {};
-            if (user?.latestRawJson != null) {
-              try {
-                fullUserMap = jsonDecode(user!.latestRawJson!);
-              } catch (_) {}
-            } else {
-              // 降级：如果数据库没有该用户记录（极少见），构造最小集合
-              fullUserMap = {
-                'rest_id': report.userId,
-                'name': user?.name ?? 'Unknown',
-                'screen_name': user?.screenName ?? 'unknown',
-                'avatar_url': user?.avatarUrl,
-              };
-            }
+            fullUserMap['rest_id'] = report.userId;
+            fullUserMap.remove('avatar_local_path');
+            fullUserMap.remove('banner_local_path');
 
             // 构造复合 JSON：Diff + Full User + Timestamp
             final Map<String, dynamic> compositeJson = {
-              'diff': diffMap['diff'] ?? diffMap,
+              'diff': changes,
               'user': fullUserMap, // 放入完整 Map
               'timestamp': report.timestamp.toIso8601String(),
             };
@@ -248,9 +266,20 @@ class AnalysisReportRepository {
                 userId: report.userId,
                 // 这里传入复合 JSON
                 jsonString: jsonEncode(compositeJson),
-                // 传入 DB 路径以便在主线程解析时注入
-                dbAvatarLocalPath: user?.avatarLocalPath,
-                dbBannerLocalPath: user?.bannerLocalPath,
+                dbAvatarLocalPath:
+                    !historicalProfiles ||
+                        fullUserMap['avatar_url'] != null &&
+                            fullUserMap['avatar_url'] ==
+                                (user?.avatarUrl ?? current['avatar_url'])
+                    ? user?.avatarLocalPath
+                    : null,
+                dbBannerLocalPath:
+                    !historicalProfiles ||
+                        fullUserMap['banner_url'] != null &&
+                            fullUserMap['banner_url'] ==
+                                (user?.bannerUrl ?? current['banner_url'])
+                    ? user?.bannerLocalPath
+                    : null,
               ),
             );
             continue;
@@ -276,6 +305,11 @@ class AnalysisReportRepository {
                   jsonString: user.latestRawJson,
                   dbAvatarLocalPath: user.avatarLocalPath,
                   dbBannerLocalPath: user.bannerLocalPath,
+                  // A current profile can fill missing display details, but
+                  // cannot establish the direction of an earlier addition.
+                  relationship: categoryKey == 'new_followers_following'
+                      ? (follower: false, following: false)
+                      : null,
                 ),
               );
             } else {
@@ -341,7 +375,20 @@ class AnalysisReportRepository {
         try {
           final parsedMaps = await _worker.parseBatch(items);
           for (int i = 0; i < parsedMaps.length; i++) {
-            parsedUsers.add(TwitterUser.fromJson(parsedMaps[i]));
+            final data = parsedMaps[i];
+            final relationship = paramsList[i].relationship;
+            if (relationship != null) {
+              // Use the very same flags as the SQL membership predicate.
+              data['is_follower'] = relationship.follower;
+              data['is_following'] = relationship.following;
+            } else if (categoryKey == 'new_followers_following' &&
+                (data['is_follower'] is! bool ||
+                    data['is_following'] is! bool)) {
+              // A partial legacy snapshot cannot distinguish one-way from mutual.
+              data['is_follower'] = false;
+              data['is_following'] = false;
+            }
+            parsedUsers.add(TwitterUser.fromJson(data));
           }
         } catch (e) {
           logger.e(
@@ -378,6 +425,7 @@ class ParseParams {
   final String? dbBannerLocalPath;
   final String? dbBio;
   final String? jsonString;
+  final ({bool follower, bool following})? relationship;
 
   ParseParams({
     required this.userId,
@@ -388,5 +436,6 @@ class ParseParams {
     this.dbBannerLocalPath,
     this.dbBio,
     this.jsonString,
+    this.relationship,
   });
 }
