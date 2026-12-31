@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +16,8 @@ import 'l10n/app_localizations.dart';
 import 'providers/settings_provider.dart';
 import 'services/database.dart';
 import 'services/scheduled_sync_service.dart';
+import 'services/secure_storage_service.dart';
+import 'services/stale_keychain_cleanup.dart';
 import 'package:autonitor/theme/app_theme.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
@@ -25,7 +29,15 @@ final databaseProvider = Provider<AppDatabase>((ref) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  FlutterForegroundTask.initCommunicationPort();
+  if (Platform.isAndroid) {
+    FlutterForegroundTask.initCommunicationPort();
+  }
+  if (Platform.isIOS) {
+    await clearKeychainAfterReinstall(
+      databaseFile: await appDatabaseFile(),
+      storage: SecureStorageService(),
+    );
+  }
 
   await initializeDateFormatting();
 

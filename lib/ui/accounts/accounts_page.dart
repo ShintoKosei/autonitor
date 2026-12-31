@@ -139,6 +139,10 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
         content: TextField(
           controller: controller,
           maxLines: 5,
+          autocorrect: false,
+          enableSuggestions: false,
+          smartDashesType: SmartDashesType.disabled,
+          smartQuotesType: SmartQuotesType.disabled,
           decoration: const InputDecoration(
             border: OutlineInputBorder(),
             hintText: 'auth_token=...',
@@ -405,6 +409,10 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
           controller: controller,
           minLines: 4,
           maxLines: 8,
+          autocorrect: false,
+          enableSuggestions: false,
+          smartDashesType: SmartDashesType.disabled,
+          smartQuotesType: SmartQuotesType.disabled,
           style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
           decoration: InputDecoration(
             border: const OutlineInputBorder(),

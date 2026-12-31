@@ -241,6 +241,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get no_auth_token_found => '未能找到 auth_token';
 
   @override
+  String login_cookies_incomplete(String names) {
+    return '登录尚未完成，缺少：$names';
+  }
+
+  @override
   String get found_auth_token_last_check => '在上次检查中找到了 Auth Token';
 
   @override
@@ -1462,6 +1467,11 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get no_auth_token_found => '未能找到 auth_token';
+
+  @override
+  String login_cookies_incomplete(String names) {
+    return '登入尚未完成，缺少：$names';
+  }
 
   @override
   String get found_auth_token_last_check => '在上次檢查中找到了 Auth Token';

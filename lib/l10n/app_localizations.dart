@@ -534,6 +534,12 @@ abstract class AppLocalizations {
   /// **'No auth_token found'**
   String get no_auth_token_found;
 
+  /// No description provided for @login_cookies_incomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Login is not finished yet. Missing: {names}'**
+  String login_cookies_incomplete(String names);
+
   /// Localized text for the found_auth_token_last_check message.
   ///
   /// In en, this message translates to:

@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:autonitor/services/log_service.dart';
+import 'package:autonitor/utils/login_cookies.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import '../../l10n/app_localizations.dart';
@@ -33,7 +36,9 @@ class _WebViewLoginPageState extends State<WebViewLoginPage> {
 
       try {
         // 尝试获取 cookie
-        gotCookies = await _cookieManager.getCookies(url: targetUrl);
+        gotCookies = dedupeCookies(
+          await _cookieManager.getCookies(url: targetUrl),
+        );
       } catch (e, s) {
         // --- 修改点 1：捕获所有 Error 和 Exception ---
         // [已修改] 捕获 *所有* 异常和错误 (StateError, PlatformException, Error, etc.)
@@ -80,10 +85,22 @@ class _WebViewLoginPageState extends State<WebViewLoginPage> {
         return;
       }
 
+      // ct0 和 twid 可能比 auth_token 晚一点写入，缺任何一个都无法使用该账号。
+      final missing = missingLoginCookies(gotCookies);
+      if (missing.isNotEmpty) {
+        if (!mounted) return;
+        final l10n = AppLocalizations.of(context)!;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.login_cookies_incomplete(missing.join(', '))),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+
       // 构造 cookie 字符串
-      final String finalCookieString = gotCookies
-          .map((c) => '${c.name}=${c.value}')
-          .join('; ');
+      final String finalCookieString = cookieHeader(gotCookies);
 
       // 弹出确认框
       if (!mounted) return;
@@ -135,6 +152,22 @@ class _WebViewLoginPageState extends State<WebViewLoginPage> {
     }
   }
 
+  /// WKWebView shares one persistent data store, so a previous account's session
+  /// must be gone *before* the first request. `removeSessionCookies()` is
+  /// Android-only and throws on iOS.
+  Future<void> _clearThenLoad(InAppWebViewController controller) async {
+    try {
+      await WebStorageManager.instance().removeDataModifiedSince(
+        dataTypes: WebsiteDataType.ALL,
+        date: DateTime.fromMillisecondsSinceEpoch(0),
+      );
+    } catch (e, s) {
+      logger.e('Failed to clear web data before login', error: e, stackTrace: s);
+    }
+    if (!mounted) return;
+    await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(_url)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -157,8 +190,14 @@ class _WebViewLoginPageState extends State<WebViewLoginPage> {
         ],
       ),
       body: InAppWebView(
-        initialUrlRequest: URLRequest(url: WebUri.uri(_url)),
+        initialUrlRequest: Platform.isIOS
+            ? null
+            : URLRequest(url: WebUri.uri(_url)),
         onWebViewCreated: (controller) async {
+          if (Platform.isIOS) {
+            await _clearThenLoad(controller);
+            return;
+          }
           await CookieManager.instance().removeSessionCookies();
           await InAppWebViewController.clearAllCache();
         },

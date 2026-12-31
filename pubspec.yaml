@@ -11,6 +11,9 @@ dependencies:
   flutter:
     sdk: flutter
   ffi: ^2.2.0
+  # Used by hook/build.dart, which builds net-rust for iOS.
+  hooks: ^2.2.0
+  code_assets: ^2.2.0
   dynamic_color: ^1.9.0
   flutter_riverpod: ^2.6.1
   flutter_secure_storage: any

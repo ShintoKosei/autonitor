@@ -72,6 +72,7 @@
   "cookie": "Cookie",
   "no_cookie_found": "未能找到 cookie",
   "no_auth_token_found": "未能找到 auth_token",
+  "login_cookies_incomplete": "登录尚未完成，缺少：{names}",
   "found_auth_token_last_check": "在上次检查中找到了 Auth Token",
   "general": "通用",
   "login_first": "需要登录",

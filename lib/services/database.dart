@@ -1096,9 +1096,13 @@ class HistoryCompareResult {
 
 LazyDatabase _openConnection() {
   return LazyDatabase(() async {
-    final dbFolder = await getApplicationSupportDirectory();
-    await Directory(dbFolder.path).create(recursive: true);
-    final file = File(p.join(dbFolder.path, 'autonitor_data.db'));
+    final file = await appDatabaseFile();
+    await file.parent.create(recursive: true);
     return NativeDatabase(file);
   });
+}
+
+Future<File> appDatabaseFile() async {
+  final dbFolder = await getApplicationSupportDirectory();
+  return File(p.join(dbFolder.path, 'autonitor_data.db'));
 }

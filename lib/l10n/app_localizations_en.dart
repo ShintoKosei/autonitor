@@ -243,6 +243,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get no_auth_token_found => 'No auth_token found';
 
   @override
+  String login_cookies_incomplete(String names) {
+    return 'Login is not finished yet. Missing: $names';
+  }
+
+  @override
   String get found_auth_token_last_check => 'Auth Token found in last check';
 
   @override

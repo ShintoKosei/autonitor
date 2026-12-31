@@ -1,11 +1,13 @@
 import 'package:dio/dio.dart';
 
+import '../services/native_http.dart';
 import '../services/twitter_api_service.dart';
 
 bool isUserStoppedError(Object error) =>
     error.toString().contains('User stopped analysis');
 
 bool isTransientNetworkError(Object error) {
+  if (NativeTransportUnavailable.isCause(error)) return false;
   if (error is DioException) {
     return error.type == DioExceptionType.connectionError ||
         error.type == DioExceptionType.connectionTimeout ||

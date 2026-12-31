@@ -1,0 +1,117 @@
+name: Verify and Build iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ '[0-9]+.[0-9]+.[0-9]+*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一分支上新的提交会取消还在跑的旧构建。
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # 固定镜像版本：Xcode 大版本升级应当是一次有意的提交。BGContinuedProcessingTask 需要 Xcode 26+。
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: write   # 只有推送版本标签时才会用到（创建 Release）
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 版本标签必须与 pubspec.yaml 的版本号一致，并且要有对应的发布说明。
+      - name: Verify tag matches pubspec and release notes
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          grep -q "^version: ${GITHUB_REF_NAME}+" pubspec.yaml || { echo "pubspec version does not match tag ${GITHUB_REF_NAME}"; exit 1; }
+          test -f ".github/release-notes/${GITHUB_REF_NAME}.md" || { echo "missing .github/release-notes/${GITHUB_REF_NAME}.md"; exit 1; }
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+
+      # net-rust 由 hook/build.dart 在 flutter build 期间编译。
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Cache cargo and build hooks
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .dart_tool/hooks_runner
+          key: ios-hooks-${{ runner.os }}-${{ hashFiles('net-rust/Cargo.lock', 'net-rust/Cargo.toml', 'net-rust/src/**', 'pubspec.lock', 'hook/**') }}
+          restore-keys: |
+            ios-hooks-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: flutter pub get --enforce-lockfile
+
+      # analyze / flutter test / cargo test 已由 Android 工作流覆盖。
+      - name: Build iOS release (unsigned)
+        run: flutter build ios --release --no-codesign
+
+      - name: Fail if the build modified tracked project files
+        run: git diff --exit-code -- ios pubspec.lock
+
+      - name: Verify bundled native library
+        run: |
+          LIB=build/ios/iphoneos/Runner.app/Frameworks/autonitor_net.framework/autonitor_net
+          SYMBOLS="$(nm -gU "$LIB")"
+          for symbol in _autonitor_http_get _autonitor_free; do
+            grep -q " ${symbol}$" <<< "$SYMBOLS" || { echo "missing symbol ${symbol}"; exit 1; }
+          done
+          lipo -info "$LIB"
+
+      - name: Resolve app version
+        run: |
+          APP_VERSION="$(sed -n 's/^version: \([0-9][0-9.]*[^+]*\).*/\1/p' pubspec.yaml | head -n 1)"
+          [ -n "$APP_VERSION" ] || { echo "Could not resolve version from pubspec.yaml" >&2; exit 1; }
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+
+      - name: Package unsigned IPA
+        run: |
+          IPA="Autonitor-${APP_VERSION}-ios-unsigned.ipa"
+          mkdir -p dist/Payload
+          ditto build/ios/iphoneos/Runner.app dist/Payload/Runner.app
+          cd dist
+          zip -qry "$IPA" Payload
+          rm -r Payload
+          shasum -a 256 "$IPA" > SHA256SUMS-ios.txt
+          cat SHA256SUMS-ios.txt
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: autonitor-ios-unsigned-ipa
+          path: |
+            dist/Autonitor-*.ipa
+            dist/SHA256SUMS-ios.txt
+          if-no-files-found: error
+
+      # 与 Android 工作流写入同一个 Release；名称和正文必须保持一致。
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Autonitor ${{ github.ref_name }}
+          body_path: .github/release-notes/${{ github.ref_name }}.md
+          files: |
+            dist/Autonitor-*.ipa
+            dist/SHA256SUMS-ios.txt
+          fail_on_unmatched_files: true
