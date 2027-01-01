@@ -92,7 +92,7 @@ jobs:
           codesign-identity: "adhoc"
           enable-native-assets: "true"
           auto-build-gen-snapshot: "auto"
-          tool-cache-dir: "${{ env.HOME }}/.cache/apple-cross-flutter-ios"
+          tool-cache-dir: "/home/runner/.cache/apple-cross-flutter-ios"
           ipa-out: "dist/Autonitor-${{ env.APP_VERSION }}-ios-unsigned.ipa"
           check-linkage: "true"
 
