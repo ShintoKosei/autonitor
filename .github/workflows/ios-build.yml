@@ -1,6 +1,11 @@
 name: Verify and Build iOS IPA
 
 on:
+  push:
+    branches: [ main ]
+    tags: [ '[0-9]+.[0-9]+.[0-9]+*' ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -13,7 +18,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: write
 
@@ -56,11 +61,19 @@ jobs:
           restore-keys: |
             ios-hooks-${{ runner.os }}-
 
+      - name: Cache apple-cross Flutter iOS tools (xcframework & gen_snapshot)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apple-cross-flutter-ios
+          key: flutter-ios-tools-${{ runner.os }}-3.50.2-v3
+          restore-keys: |
+            flutter-ios-tools-${{ runner.os }}-3.50.2-
+
       - name: Install dependencies
         run: flutter pub get
 
       - name: Set up Apple Cross-Compile Toolchain
-        uses: ShintoKosei/apple-cross-action/actions/setup@v2
+        uses: ShintoKosei/apple-cross-action/actions/setup@v3
         with:
           accept-apple-sdk-license: "true"
           enable-ios: "true"
@@ -69,7 +82,7 @@ jobs:
 
       - name: Build Flutter iOS IPA (Zero-Mac)
         id: build-ios
-        uses: ShintoKosei/apple-cross-action/actions/build-flutter-ios@v2
+        uses: ShintoKosei/apple-cross-action/actions/build-flutter-ios@v3
         with:
           project-dir: "."
           build-mode: "release"
@@ -77,11 +90,14 @@ jobs:
           bundle-id: "com.nl8526.autonitor"
           min-ios-version: "15.0"
           codesign-identity: "adhoc"
+          enable-native-assets: "true"
+          auto-build-gen-snapshot: "auto"
+          tool-cache-dir: "${{ env.HOME }}/.cache/apple-cross-flutter-ios"
           ipa-out: "dist/Autonitor-${{ env.APP_VERSION }}-ios-unsigned.ipa"
           check-linkage: "true"
 
       - name: Verify packaged IPA
-        uses: ShintoKosei/apple-cross-action/actions/verify@v2
+        uses: ShintoKosei/apple-cross-action/actions/verify@v3
         with:
           path: "${{ steps.build-ios.outputs.ipa-path }}"
           require-authentic-ui: "true"
