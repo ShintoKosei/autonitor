@@ -11,13 +11,14 @@ on:
 permissions:
   contents: read
 
-# 同一分支上新的提交会取消还在跑的旧构建。
+# 仅在 Pull Request 更新时自动取消同 PR 的旧构建；保护 main 与版本标签构建不被中断。
 concurrency:
-  group: android-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
