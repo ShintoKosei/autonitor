@@ -12,11 +12,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
+    name: Build iOS IPA
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
