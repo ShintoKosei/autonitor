@@ -73,7 +73,7 @@ jobs:
         run: flutter pub get
 
       - name: Set up Apple Cross-Compile Toolchain
-        uses: ShintoKosei/apple-cross-action/actions/setup@v3.0.1
+        uses: ShintoKosei/apple-cross-action/actions/setup@v3
         with:
           accept-apple-sdk-license: "true"
           enable-ios: "true"
@@ -82,7 +82,7 @@ jobs:
 
       - name: Build Flutter iOS IPA (Zero-Mac)
         id: build-ios
-        uses: ShintoKosei/apple-cross-action/actions/build-flutter-ios@v3.0.1
+        uses: ShintoKosei/apple-cross-action/actions/build-flutter-ios@v3
         with:
           project-dir: "."
           build-mode: "release"
@@ -97,7 +97,7 @@ jobs:
           check-linkage: "true"
 
       - name: Verify packaged IPA
-        uses: ShintoKosei/apple-cross-action/actions/verify@v3.0.1
+        uses: ShintoKosei/apple-cross-action/actions/verify@v3
         with:
           path: "${{ steps.build-ios.outputs.ipa-path }}"
           require-authentic-ui: "true"
